@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sun, 13 Dec 2026 18:00:00 -0600
+Subject: [PATCH] Skip all-air block contacts
+
+In VoxelBench's block physics test (falling sand, gravel and concrete
+powder) more than half of every falling block's tick went to
+Entity#checkInsideBlocks: walking each block the entity passed this
+tick, looking up its chunk and state, and returning straight away
+because the block was air.
+
+Air has no inside-block effect and no fluid. Before the walk, the
+sections covering everything it could reach (both bounding boxes of
+every movement plus one block) are checked with
+LevelChunkSection#hasOnlyAir. If all of them are empty the walk is
+skipped. It still runs normally when a chunk isn't loaded, the move
+spans more than two chunks on an axis, or a debug client subscribes to
+entity block intersections.
+
+Same result for every entity. Falling blocks, TNT, items and
+projectiles in open air get cheaper.
+Toggle: performance.entities.skip-air-contacts.
+
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index 90dab8517a269484a1d96ca6a43ac6d55dc6ace7..9f84ef37f96ecd641c43027e00377fe06fc46b5b 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -1810,8 +1810,46 @@ public abstract class Entity implements SyncedDataHolder, DebugValueSource, Name
+         return SoundEvents.GENERIC_SPLASH;
+     }
+ 
++    // Hexa start - skip all-air block contacts
++    // Visiting an air block does nothing (no effect, no fluid). When every chunk section the movements pass through is
++    // empty, the per-block walk below can't do anything either, so it is skipped. Falling sand, TNT, items and
++    // projectiles in open air no longer look up every block they pass every tick.
++    private boolean hexa$onlyAirAlong(final List<Entity.Movement> movements) {
++        if (movements.isEmpty()) return false;
++        if (this.level instanceof ServerLevel serverLevel && serverLevel.getServer().debugSubscribers().hasAnySubscriberFor(DebugSubscriptions.ENTITY_BLOCK_INTERSECTIONS)) return false;
++        double minX = Double.POSITIVE_INFINITY, minY = Double.POSITIVE_INFINITY, minZ = Double.POSITIVE_INFINITY;
++        double maxX = Double.NEGATIVE_INFINITY, maxY = Double.NEGATIVE_INFINITY, maxZ = Double.NEGATIVE_INFINITY;
++        for (final Entity.Movement movement : movements) {
++            for (final AABB box : new AABB[] { this.makeBoundingBox(movement.from()), this.makeBoundingBox(movement.to()) }) {
++                minX = Math.min(minX, box.minX); minY = Math.min(minY, box.minY); minZ = Math.min(minZ, box.minZ);
++                maxX = Math.max(maxX, box.maxX); maxY = Math.max(maxY, box.maxY); maxZ = Math.max(maxZ, box.maxZ);
++            }
++        }
++        // one block of margin around everything the walk could reach
++        final int minChunkX = (Mth.floor(minX) - 1) >> 4, maxChunkX = (Mth.floor(maxX) + 1) >> 4;
++        final int minChunkZ = (Mth.floor(minZ) - 1) >> 4, maxChunkZ = (Mth.floor(maxZ) + 1) >> 4;
++        if (maxChunkX - minChunkX > 1 || maxChunkZ - minChunkZ > 1) return false; // long moves: not worth it
++        final Level level = this.level;
++        final int minSection = level.getMinSectionY(), maxSection = level.getMaxSectionY();
++        final int fromSection = Math.max(minSection, (Mth.floor(minY) - 1) >> 4);
++        final int toSection = Math.min(maxSection, (Mth.floor(maxY) + 1) >> 4);
++        for (int chunkX = minChunkX; chunkX <= maxChunkX; ++chunkX) {
++            for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; ++chunkZ) {
++                final net.minecraft.world.level.chunk.LevelChunk chunk = level.getChunkIfLoaded(chunkX, chunkZ);
++                if (chunk == null) return false;
++                final net.minecraft.world.level.chunk.LevelChunkSection[] sections = chunk.getSections();
++                for (int sectionY = fromSection; sectionY <= toSection; ++sectionY) {
++                    if (!sections[sectionY - minSection].hasOnlyAir()) return false;
++                }
++            }
++        }
++        return true; // above or below the world is void air as well
++    }
++    // Hexa end - skip all-air block contacts
++
+     private void checkInsideBlocks(List<Entity.Movement> movements, InsideBlockEffectApplier.StepBasedCollector stepBasedCollector) {
+         if (this.isAffectedByBlocks()) {
++            if (com.minehx.hexa.ConfigManager.skipAirContacts && this.hexa$onlyAirAlong(movements)) return; // Hexa - skip all-air block contacts
+             LongSet set = this.visitedBlocks;
+ 
+             for (Entity.Movement movement : movements) {

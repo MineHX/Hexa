@@ -153,6 +153,7 @@ public class ConfigManager {
     public static boolean skipUnheardPhysicsEvents = true;
     public static boolean skipNoopNeighbourUpdates = true;
     public static boolean explosionBlockCache = true;
+    public static boolean skipAirContacts = true;
     public static boolean cannonsLoadChunks = false;
     public static boolean restTicks = true;
     public static boolean boundViewerGroups = true;
@@ -594,6 +595,9 @@ public class ConfigManager {
                     .validateType(Boolean.class)
                     .get();
             skipNoopNeighbourUpdates = new Setting<>(config, "performance.block-updates.skip-noop-neighbour-updates", true)
+                    .validateType(Boolean.class)
+                    .get();
+            skipAirContacts = new Setting<>(config, "performance.entities.skip-air-contacts", true)
                     .validateType(Boolean.class)
                     .get();
             explosionBlockCache = new Setting<>(config, "performance.explosions.block-cache", true)
@@ -1058,6 +1062,10 @@ public class ConfigManager {
                 # Cannon optimization: TNT that ends up in exactly the same state (position, motion, fuse) is merged
                 # into one entity that explodes once per merged TNT. Same blasts and timing; far fewer entities.
                 merge-tnt: true
+                # Moving entities check every block they pass for effects (cobwebs, fire, portals, water...). When all
+                # the chunk sections they pass through are empty, skip that walk: air has no effect. Falling sand, TNT,
+                # items and arrows in open air get much cheaper. Same result.
+                skip-air-contacts: true
                 # Entities that are not moving at all skip the whole collision pass (from VMP). Same result.
                 skip-zero-movement: true
                 # Don't push mobs and players apart when they touch (every one of them scanned for that every tick).
