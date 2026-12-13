@@ -218,11 +218,11 @@ We looked up every paid server jar we could find for Minecraft 1.21.x to 26.x, F
 
 | | **Hexa** | UniverseSpigot | Pufferfish+ | FlameMC | EfficiencySpigot | NusaSpigot | Cosmos |
 |---|---|---|---|---|---|---|---|
-| **Price** | **Free** | $70 one-time; "Plus" $60/month on top | Only with Pufferfish Host plans | $35.99 (sale, from $59.99) | $48.50 (sale, from $97) | $21.99 (sale, from $39.99) | $47.97 |
-| **License** | GPLv3, forever | One-time; new major versions extra | Hosting customers only | 12-month or permanent | Paid license | Paid license | Paid license |
+| **Price** | **Free** | $70 **per Minecraft version** (1.21.11 and 26.2 = $140); "Plus" $60/month on top | Only with Pufferfish Host plans | $35.99 (sale, from $59.99) | $48.50 (sale, from $97) | $21.99 (sale, from $39.99) | $47.97 |
+| **License** | GPLv3, forever, unlimited servers | Up to 6 server IPs per major version; no trials | Hosting customers only | 12-month or permanent | Paid license | Paid license | Paid license |
 | **Source code** | ✅ Open | ❌ Closed (decompiling prohibited) | ❌ Private fork | — | — | — | — |
 | **Refunds** | Nothing to refund | ❌ No refunds | 24 hours (hosting) | — | — | — | — |
-| **Minecraft version** | 1.21.11 | — | — | 26.3 | 1.21.11, 26.3 | 1.21.11, 26.1.2, 26.2 | 1.21 to 26.x |
+| **Minecraft version** | 1.21.11 | 1.20.1 to 26.2 | — | 26.3 | 1.21.11, 26.3 | 1.21.11, 26.1.2, 26.2 | 1.21 to 26.x |
 | **Based on** | Purpur | Paper | Pufferfish | Canvas (Folia) | Paper | Paper | Leaf |
 | **Async pathfinding** | ✅ | — | ✅ | — | — | — | Inherited from Leaf |
 | **Async / multithreaded entity tracker** | ✅ Parallel tracker scans | — | ✅ | — | — | — | — |
@@ -239,6 +239,28 @@ We looked up every paid server jar we could find for Minecraft 1.21.x to 26.x, F
 | **Published benchmarks** | ✅ **20 TPS at 2,000 players (19.4 ms per tick); 9.4 ms at 1,000; 0.33 ms at 60** | None (testimonials: "over 1000 players") | None ("30% more performance" claim) | None ("no fixed TPS result" promised) | None ("1000+ players in one place" claim) | None | None |
 
 Our numbers come with their test setup (a GravelHost Ryzen 9 5950X, bot players) and the full history is in [Benchmarks](#benchmarks). We'd love to see the paid jars publish theirs.
+
+### So why does anyone buy them?
+
+To be fair, people pay for these jars for real reasons:
+
+- **Someone to message.** A paid license usually comes with a Discord ticket and a person who answers it.
+- **It's tuned for you.** You drop in the jar and the settings are already aggressive. No reading configs.
+- **Niche features.** Fast crystals, 1.8 combat and anti-ESP matter a lot to some PvP networks, and the free jars rarely have them.
+- **Word of mouth.** When a big server says "we run X and hold 1,000 players", that carries weight, benchmarks or not.
+- **"Paid must be better."** Sometimes it is. Often it's the same free upstream with a price tag.
+
+Hexa's answer to the first two: open an [issue](https://github.com/burnet01/Hexa/issues) and we'll help, and every optimization is already on by default.
+
+#### I-it's not like we wanted to beat UniverseSpigot or anything!
+
+<p align="center"><img src="assets/momo-deviluke-to-love-ru.gif" alt="An anime girl pouting with an angry mark: it's not like we care or anything!" width="220"></p>
+
+Okay, fine. Full disclosure: when we started optimizing, the bar we kept measuring ourselves against was **UniverseSpigot**, the one everyone calls the best of the best. A factions server running it holds 20 TPS at **0.2 ms per tick with 60 players**, and we wanted *that*.
+
+Hexa is at **0.33 ms per tick with 60 players**. So no, we haven't caught it yet. It's a different server with a different workload, so it's not a fair race anyway, and it's not like we keep a sticky note with "0.2" on the monitor. B-baka! 😤
+
+The 0.2 ms target is still open, and we're still going.
 
 ### Our promise
 
