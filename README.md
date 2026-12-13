@@ -282,7 +282,7 @@ Which jar fits which kind of server, going by what each one is built for and wha
 | **KitPvP / FFA** | Hits and knockback sent instantly | **UniverseSpigot** › Hexa › Cosmos |
 | **Practice / Duels** | Combat feel, with 1.8 or modern 1.21 combat | **Cosmos** (1.8 combat) › TequilaSpigot (configurable knockback) › UniverseSpigot (1.21 combat) › Hexa (1.21 combat) · ⭐ *Minestom* (cheapest instances) |
 | **Crystal PvP** | Fast end crystals | **UniverseSpigot** (fast crystals) |
-| **Hubs / Lobbies** | Huge crowds standing in one place | **UniverseSpigot** › Hexa (hub mode) › NusaSpigot (hub mode) › EfficiencySpigot · ⭐ *Minestom* (cheapest instances) |
+| **Hubs / Lobbies** | Huge crowds standing in one place | ⭐ **Minestom** (a lobby is simple to build, and with enough network it could hold 10,000 players) › UniverseSpigot › Hexa (hub mode) › NusaSpigot (hub mode) › EfficiencySpigot |
 | **Events / Tournaments** | Mass joins and quits, one crowded spot | **UniverseSpigot** › Hexa (spread joins and quits, lag shield) › EfficiencySpigot · ⭐ *Minestom* (cheapest instances) |
 | **Minigames (BedWars, SkyWars, Build Battle)** | Many small worlds, fast resets | **UniverseSpigot** › Hexa (parallel world ticking) · ⭐ *Minestom* (cheapest instances) |
 | **Earth / Towny / Nations** | A huge world with players spread far apart | **FlameMC** (Folia regions) › UniverseSpigot › Hexa (cheap spread-out players) |
