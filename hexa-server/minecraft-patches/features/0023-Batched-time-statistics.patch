@@ -1,0 +1,98 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 08:43:23 -0600
+Subject: [PATCH] Batched time statistics
+
+Play time, total world time, time since death, time since rest and crouch
+time were each awarded every tick per player: a statistic lookup and map
+writes, five times per player per tick. None of them fire Bukkit events
+(CraftBukkit skips them as too spammy), so count them in fields and add them
+to the statistics every second, before player data is saved, and drop the
+pending count when the stat is reset. performance.players.batch-time-statistics
+(default true).
+
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index 3b3a8d0d51ca25174ba13c704dcbfd9461aedddc..3c2e0112548adc0d36785f34f67fa5b6f03a431e 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -812,6 +812,33 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+         }
+     }
+ 
++    // Hexa start - Batched time statistics
++    // Play time, world time, time since death/rest and crouch time were each awarded every tick (a statistic lookup
++    // and map writes, five times per player per tick). None of them fire Bukkit events, so count them here and add
++    // them to the statistics every second and before the player's data is saved.
++    private int hexa$playTime, hexa$sinceDeath, hexa$crouchTime, hexa$sinceRest;
++
++    public void hexa$flushTimeStats() {
++        if (this.hexa$playTime != 0) {
++            this.awardStat(Stats.PLAY_TIME, this.hexa$playTime);
++            this.awardStat(Stats.TOTAL_WORLD_TIME, this.hexa$playTime);
++            this.hexa$playTime = 0;
++        }
++        if (this.hexa$sinceDeath != 0) {
++            this.awardStat(Stats.TIME_SINCE_DEATH, this.hexa$sinceDeath);
++            this.hexa$sinceDeath = 0;
++        }
++        if (this.hexa$crouchTime != 0) {
++            this.awardStat(Stats.CROUCH_TIME, this.hexa$crouchTime);
++            this.hexa$crouchTime = 0;
++        }
++        if (this.hexa$sinceRest != 0) {
++            this.awardStat(Stats.TIME_SINCE_REST, this.hexa$sinceRest);
++            this.hexa$sinceRest = 0;
++        }
++    }
++    // Hexa end - Batched time statistics
++
+     // Hexa start - Throttle player waypoint updates
+     public boolean hexa$waypointDirty;
+ 
+@@ -842,6 +869,15 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+                 }
+ 
+                 this.foodData.tick(this);
++                // Hexa start - Batched time statistics
++                if (com.minehx.hexa.ConfigManager.batchTimeStats) {
++                    this.hexa$playTime++;
++                    if (this.isAlive()) this.hexa$sinceDeath++;
++                    if (this.isDiscrete()) this.hexa$crouchTime++;
++                    if (!this.isSleeping()) this.hexa$sinceRest++;
++                    if ((this.tickCount + this.getId()) % 20 == 0) this.hexa$flushTimeStats();
++                } else {
++                // Hexa end - Batched time statistics
+                 this.awardStat(Stats.PLAY_TIME);
+                 this.awardStat(Stats.TOTAL_WORLD_TIME);
+                 if (this.isAlive()) {
+@@ -855,6 +891,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+                 if (!this.isSleeping()) {
+                     this.awardStat(Stats.TIME_SINCE_REST);
+                 }
++                } // Hexa - Batched time statistics
+             }
+ 
+             for (int i = 0; i < this.getInventory().getContainerSize(); i++) {
+@@ -2115,6 +2152,10 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+ 
+     @Override
+     public void resetStat(Stat<?> stat) {
++        // Hexa start - Batched time statistics
++        if (stat == Stats.CUSTOM.get(Stats.TIME_SINCE_DEATH)) this.hexa$sinceDeath = 0;
++        else if (stat == Stats.CUSTOM.get(Stats.TIME_SINCE_REST)) this.hexa$sinceRest = 0;
++        // Hexa end - Batched time statistics
+         this.stats.setValue(this, stat, 0);
+         this.level().getCraftServer().getScoreboardManager().forAllObjectives(stat, this, ScoreAccess::reset); // CraftBukkit - Get our scores instead
+     }
+diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
+index cddafdcf422906213efa76827a56ba019b8c579f..6860d466c0ef2eb14123cb2ee65f462c25d6cfec 100644
+--- a/net/minecraft/server/players/PlayerList.java
++++ b/net/minecraft/server/players/PlayerList.java
+@@ -415,6 +415,7 @@ public abstract class PlayerList {
+         if (!player.getBukkitEntity().isPersistent()) return; // CraftBukkit
+         player.lastSave = MinecraftServer.currentTick; // Paper - Incremental chunk and player saving
+         this.playerIo.save(player);
++        player.hexa$flushTimeStats(); // Hexa - Batched time statistics
+         ServerStatsCounter serverStatsCounter = player.getStats(); // CraftBukkit
+         if (serverStatsCounter != null) {
+             serverStatsCounter.save();

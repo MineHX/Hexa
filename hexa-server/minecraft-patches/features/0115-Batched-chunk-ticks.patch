@@ -1,0 +1,231 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sat, 12 Dec 2026 03:06:15 -0600
+Subject: [PATCH] Batched chunk ticks
+
+Ticking 573 chunks for 60 players took 0.34 ms of a 1.18 ms tick, mostly spread over many small looks at
+chunks in which nothing happens. Random ticks are now given to a chunk for 10 ticks at once, chunks in which
+nothing spawns are tried less and less often, and mobs are counted once a second. Ticks on which animals may
+spawn visit every chunk: the old stagger always gave them to the same quarter of the chunks. Ticket expiry
+no longer takes a lock for sections in which nothing can expire.
+
+Config: performance.chunks.random-tick-batch, performance.spawning.back-off, .state-refresh-interval
+
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
+index fe1f0986467296516fa0daef35ef0f5f44a5c2d6..8d946787c5f0f5b33d0237b08d9dfbb7427cbdea 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
+@@ -855,6 +855,12 @@ public final class ChunkHolderManager {
+                 // removed concurrently
+                 continue;
+             }
++            // Hexa start - Batched chunk ticks
++            // Most sections have nothing to expire: find out before taking the lock. A ticket added right now is seen next tick.
++            if (this.sectionToChunkToExpireCount.get(sectionKey) instanceof ExpireSection section && section.nextDeadline > this.currentTick) {
++                continue;
++            }
++            // Hexa end - Batched chunk ticks
+ 
+             final int lowerChunkX = CoordinateUtils.getChunkX(sectionKey) << sectionShift;
+             final int lowerChunkZ = CoordinateUtils.getChunkZ(sectionKey) << sectionShift;
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index 441af848446ae57101cbdea22a916f27f63ded3a..ea059ee1fa1f30e1ba4eced2ba4fd10236979abe 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -764,6 +764,67 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+     public int hexa$collectStride = 1;
+     // Hexa end - Stagger spawning chunk collection
+ 
++    // Hexa start - Batched chunk ticks
++    // Spawn state per slot of the ticking chunk list: how many turns to wait, how far the chunk has backed off, and its
++    // tries without a spawn. By slot instead of in the chunk, so that skipping a chunk does not load it into the cache.
++    // Slots change hands when chunks unload; the new owner then just starts with another wait.
++    private static final int HEXA_TRIES = 8, HEXA_MAX_BACKOFF = 3;
++    private byte[] hexa$spawnWait = new byte[0], hexa$spawnBackoff = new byte[0], hexa$spawnMisses = new byte[0];
++    public int[] hexa$collected; // slots of the collected chunks, null if this tick's pass does not use them
++    private int[] hexa$collectedSlots = new int[0];
++    public boolean hexa$fullSpawnPass; // set on ticks on which a spawn category with its own rate (animals) is due
++
++    private void hexa$collectWithBackoff(final List<LevelChunk> output, final LevelChunk[] raw, final int size) {
++        if (this.hexa$spawnWait.length < size) {
++            this.hexa$spawnWait = java.util.Arrays.copyOf(this.hexa$spawnWait, raw.length);
++            this.hexa$spawnBackoff = java.util.Arrays.copyOf(this.hexa$spawnBackoff, raw.length);
++            this.hexa$spawnMisses = java.util.Arrays.copyOf(this.hexa$spawnMisses, raw.length);
++            this.hexa$collectedSlots = new int[raw.length];
++        }
++        final boolean all = this.hexa$fullSpawnPass;
++        final int stride = all ? 1 : com.minehx.hexa.ConfigManager.spawnChunkInterval;
++        final byte[] wait = this.hexa$spawnWait;
++        final int[] slots = this.hexa$collectedSlots;
++        int count = 0;
++        for (int i = all ? 0 : Math.floorMod((int) this.level.getGameTime(), stride); i < size; i += stride) {
++            if (!all && wait[i] > 0) {
++                --wait[i];
++                continue;
++            }
++            final LevelChunk chunk = raw[i];
++            if (this.isChunkNearPlayer((ChunkMap)(Object)this, chunk.getPos(), chunk)) {
++                slots[count++] = i;
++                output.add(chunk);
++            } else if (!all) {
++                wait[i] = (1 << HEXA_MAX_BACKOFF) - 1;
++            }
++        }
++        this.hexa$collected = slots;
++    }
++
++    /** Ticks of inhabited time the collected chunk stands for. */
++    public final int hexa$ticksPerTurn(final int index) {
++        return this.hexa$fullSpawnPass ? 0 : com.minehx.hexa.ConfigManager.spawnChunkInterval << this.hexa$spawnBackoff[this.hexa$collected[index]];
++    }
++
++    /** A chunk in which something spawned is tried at the normal rate, one without any luck less and less often. */
++    public final void hexa$spawnTried(final int index, final boolean spawned) {
++        final int slot = this.hexa$collected[index];
++        if (spawned) {
++            this.hexa$spawnMisses[slot] = this.hexa$spawnBackoff[slot] = this.hexa$spawnWait[slot] = 0;
++            return;
++        }
++        if (this.hexa$fullSpawnPass) {
++            return;
++        }
++        if (this.hexa$spawnBackoff[slot] < HEXA_MAX_BACKOFF && ++this.hexa$spawnMisses[slot] >= HEXA_TRIES) {
++            this.hexa$spawnMisses[slot] = 0;
++            ++this.hexa$spawnBackoff[slot];
++        }
++        this.hexa$spawnWait[slot] = (byte) ((1 << this.hexa$spawnBackoff[slot]) - 1);
++    }
++    // Hexa end - Batched chunk ticks
++
+     void collectSpawningChunks(List<LevelChunk> output) {
+         // Paper start - optimise chunk tick iteration
+         final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.level.chunk.LevelChunk> tickingChunks = ((ca.spottedleaf.moonrise.patches.chunk_tick_iteration.ChunkTickServerLevel)this.level).moonrise$getPlayerTickingChunks();
+@@ -771,6 +832,13 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         final LevelChunk[] raw = tickingChunks.getRawDataUnchecked();
+         final int size = tickingChunks.size();
+ 
++        // Hexa start - Batched chunk ticks
++        if (com.minehx.hexa.ConfigManager.spawnBackoff && com.minehx.hexa.ConfigManager.spawnChunkInterval > 1 && !this.level.isThundering()) {
++            this.hexa$collectWithBackoff(output, raw, size);
++            return;
++        }
++        this.hexa$collected = null;
++        // Hexa end - Batched chunk ticks
+         // Hexa start - Stagger spawning chunk collection
+         // Apply the staggered spawn turn before the per-player range check, which otherwise runs for every ticking
+         // chunk every tick. Thunder needs every chunk, so storms use the full pass.
+diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
+index 0d0b1397427de15fdc0d2daa77502a93cb4cb5bd..ec26225dee44561e24b9302198c91fcfadeb8f84 100644
+--- a/net/minecraft/server/level/ServerChunkCache.java
++++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -172,6 +172,23 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+ 
+         java.util.Objects.checkFromToIndex(0, size, raw.length);
+         final int hexaRange = com.minehx.hexa.ConfigManager.randomTickRange; // Hexa - Random tick range
++        // Hexa start - Batched chunk ticks
++        // Each chunk gets its random ticks for several ticks at once. Every round shifts by one tick, so that a chunk is not
++        // always ticked on multiples of the batch size (blocks like grass check the tick number themselves).
++        final int batch = Math.max(1, com.minehx.hexa.ConfigManager.randomTickBatch);
++        if (batch > 1) {
++            final long now = world.getGameTime();
++            int visited = 0;
++            for (int i = (int) Math.floorMod(now + Math.floorDiv(now, (long) batch), (long) batch); i < size; i += batch) {
++                final LevelChunk chunk = raw[i];
++                world.tickChunk(chunk, hexaRange > 0 && randomTickSpeed > 0 && !this.hexa$playerWithin(chunk, hexaRange) ? 0 : randomTickSpeed * batch);
++                if ((visited++ & 7) == 0) {
++                    ((ca.spottedleaf.moonrise.patches.chunk_system.server.ChunkSystemMinecraftServer)this.level.getServer()).moonrise$executeMidTickTasks();
++                }
++            }
++            return;
++        }
++        // Hexa end - Batched chunk ticks
+         for (int i = 0; i < size; ++i) {
+             world.tickChunk(raw[i], hexaRange > 0 && randomTickSpeed > 0 && !this.hexa$randomTicksNear(raw[i], hexaRange) ? 0 : randomTickSpeed); // Hexa - Random tick range
+ 
+@@ -599,7 +616,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+                 for (int ii = 0; ii < ServerPlayer.MOBCATEGORY_TOTAL_ENUMS; ii++) {
+                     player.mobCounts[ii] = 0;
+ 
+-                    int newBackoff = player.mobBackoffCounts[ii] - 1; // TODO make configurable bleed // TODO use nonlinear algorithm?
++                    int newBackoff = player.mobBackoffCounts[ii] - Math.max(1, hexaStateInterval); // Hexa - Batched chunk ticks: one per tick, as without the interval // TODO make configurable bleed // TODO use nonlinear algorithm?
+                     if (newBackoff < 0) {
+                         newBackoff = 0;
+                     }
+@@ -620,6 +637,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+             // Paper start - PlayerNaturallySpawnCreaturesEvent
+             final boolean hexa$heard = com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent.getHandlerList().getRegisteredListeners().length != 0; // Hexa - Reuse unheard spawn events
+             for (ServerPlayer entityPlayer : this.level.players()) {
++                if (!hexa$heard && this.level.getGameTime() % 20L != 0L && entityPlayer.playerNaturallySpawnedEvent != null && !entityPlayer.playerNaturallySpawnedEvent.isCancelled()) continue; // Hexa - Batched chunk ticks: the view distance rarely changes
+                 int chunkRange = Math.min(level.spigotConfig.mobSpawnRange, entityPlayer.getBukkitEntity().getViewDistance());
+                 chunkRange = Math.min(chunkRange, 8);
+                 // Hexa start - Reuse unheard spawn events
+@@ -642,6 +660,15 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+ 
+         try {
+             profiler.popPush("filteringSpawningChunks");
++            // Hexa start - Batched chunk ticks
++            // Animals only get a chance every 400 ticks by default. Every chunk has to take part in that tick.
++            boolean hexa$rare = false;
++            for (final MobCategory category : filteredSpawningCategories) {
++                final org.bukkit.entity.SpawnCategory bukkit = org.bukkit.craftbukkit.util.CraftSpawnCategory.toBukkit(category);
++                hexa$rare |= org.bukkit.craftbukkit.util.CraftSpawnCategory.isValidForLimits(bukkit) && this.level.ticksPerSpawnCategory.getLong(bukkit) > com.minehx.hexa.ConfigManager.spawnChunkInterval;
++            }
++            this.chunkMap.hexa$fullSpawnPass = hexa$rare;
++            // Hexa end - Batched chunk ticks
+             this.chunkMap.collectSpawningChunks(list);
+             profiler.popPush("shuffleSpawningChunks");
+             // Paper start - chunk tick iteration optimisation
+@@ -650,6 +677,21 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+             // Paper end - chunk tick iteration optimisation
+             profiler.popPush("tickSpawningChunks");
+ 
++            // Hexa start - Batched chunk ticks
++            if (this.chunkMap.hexa$collected != null) {
++                for (int index = 0, size = list.size(); index < size; ++index) {
++                    final LevelChunk chunk = list.get(index);
++                    chunk.incrementInhabitedTime(timeInhabited * this.chunkMap.hexa$ticksPerTurn(index));
++                    if (filteredSpawningCategories.isEmpty()) continue;
++                    final long before = spawnState.hexa$spawned;
++                    if ((com.minehx.hexa.ConfigManager.spawnChunkRange <= 0 || this.hexa$playerWithin(chunk, com.minehx.hexa.ConfigManager.spawnChunkRange))
++                        && this.level.getWorldBorder().isWithinBounds(chunk.getPos())) {
++                        NaturalSpawner.spawnForChunk(this.level, chunk, spawnState, filteredSpawningCategories);
++                    }
++                    this.chunkMap.hexa$spawnTried(index, spawnState.hexa$spawned != before);
++                }
++            } else
++            // Hexa end - Batched chunk ticks
+             for (LevelChunk levelChunk : list) {
+                 this.tickSpawningChunk(levelChunk, timeInhabited, filteredSpawningCategories, spawnState);
+             }
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 39d929d5a617768cfb4bc060f7eac38f726462e7..22246973e6296f7bfe36dca8546d0b1ca1160137 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -1103,6 +1103,7 @@ public class ServerLevel extends Level implements ServerEntityGetter, WorldGenLe
+     public void tickPrecipitation(BlockPos pos) {
+         BlockPos heightmapPos = this.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, pos);
+         BlockPos blockPos = heightmapPos.below();
++        if (!this.isRaining() && !this.getBlockState(blockPos).getFluidState().is(net.minecraft.world.level.material.Fluids.WATER)) return; // Hexa - Batched chunk ticks: without rain only water can change, so don't look up the biome of anything else
+         Biome biome = this.getBiome(heightmapPos).value();
+         if (biome.shouldFreeze(this, blockPos)) {
+             org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockFormEvent(this, blockPos, Blocks.ICE.defaultBlockState(), Block.UPDATE_ALL, null); // CraftBukkit
+diff --git a/net/minecraft/world/level/NaturalSpawner.java b/net/minecraft/world/level/NaturalSpawner.java
+index e7d396d65df40a99894e346ea0a403b72aab623a..b8d437222935ecb8c0e55a0328661a069ce66f22 100644
+--- a/net/minecraft/world/level/NaturalSpawner.java
++++ b/net/minecraft/world/level/NaturalSpawner.java
+@@ -596,6 +596,7 @@ public final class NaturalSpawner {
+     }
+ 
+     public static class SpawnState {
++        public long hexa$spawned; // Hexa - Batched chunk ticks
+         private final int spawnableChunkCount;
+         private final Object2IntOpenHashMap<MobCategory> mobCategoryCounts;
+         private final PotentialCalculator spawnPotential;
+@@ -634,6 +635,7 @@ public final class NaturalSpawner {
+         }
+ 
+         private void afterSpawn(Mob mob, ChunkAccess chunk) {
++            ++this.hexa$spawned; // Hexa - Batched chunk ticks
+             EntityType<?> type = mob.getType();
+             BlockPos blockPos = mob.blockPosition();
+             double d;

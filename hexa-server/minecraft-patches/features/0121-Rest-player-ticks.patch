@@ -1,0 +1,244 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sat, 12 Dec 2026 04:18:19 -0600
+Subject: [PATCH] Rest player ticks
+
+Standing and walking players whose last tick only advanced timers skip every second connection and player tick. The
+timers catch up in the next tick, or right away when something reads them (attack strength). Queued packets, damage,
+new entity data, a menu or an inventory change bring the tick back.
+Tracker passes on which no entity is due for a look at its viewers go straight to the entities that are awake. The
+tracker looks at viewers every 8 ticks instead of 5 unless the entity itself moved.
+
+Config: performance.rest-ticks, performance.tracker.change-interval, performance.tracker.update-interval
+
+diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
+index 94529deaf95ecf0f63fdb899e92faae9899046d2..c1fb57c8d4e652444d0bb1d099370166587ed127 100644
+--- a/net/minecraft/network/Connection.java
++++ b/net/minecraft/network/Connection.java
+@@ -766,6 +766,13 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+     private static int currTick; // Paper - Buffer joins to world
+     private static int tickSecond; // Purpur - Max joins per second
+     public void tick() {
++        // Hexa start - Rest player ticks
++        if ((net.minecraft.server.MinecraftServer.currentTick & 1) != 0 && this.pendingActions.isEmpty()
++            && this.packetListener instanceof net.minecraft.server.network.ServerGamePacketListenerImpl game && game.hexa$tryRest()) {
++            if (this.tickCount++ % 20 == 0) this.tickSecond();
++            return;
++        }
++        // Hexa end - Rest player ticks
+         this.flushQueue();
+         // Paper start - Buffer joins to world
+         if (Connection.currTick != net.minecraft.server.MinecraftServer.currentTick) {
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index a3c0311c25e08f7a88913e6ec2b0c17d3ff0b593..faae27d5347eb075f5f32715089ce30ae99668e4 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1357,14 +1357,22 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         final Entity[] trackerEntitiesRaw = trackerEntities.getRawDataUnchecked();
+         com.minehx.hexa.Turns.count(net.minecraft.server.MinecraftServer.currentTick, trackerEntities.size()); // Hexa - Group turns
+         this.hexa$prepareSlots(); // Hexa - Find tracker changes by slot
+-        final boolean hexaParallel = this.hexa$parallelScan(trackerEntitiesRaw, trackerEntities.size()); // Hexa - Parallel entity tracker scan
++        // Hexa start - Rest player ticks: when it is nobody's turn to look at viewers, go straight to what is awake
++        final int hexaNow = net.minecraft.server.MinecraftServer.currentTick;
++        final boolean hexaSend = com.minehx.hexa.ConfigManager.cheapEntityChecks && com.minehx.hexa.Turns.entitiesTogether()
++            && (hexaNow + 3) % com.minehx.hexa.ConfigManager.trackerChangeInterval >= this.hexa$passTicks
++            && (hexaNow + 3) % com.minehx.hexa.ConfigManager.trackerUpdateInterval >= this.hexa$passTicks;
++        // Hexa end - Rest player ticks
++        final boolean hexaParallel = !hexaSend && this.hexa$parallelScan(trackerEntitiesRaw, trackerEntities.size()); // Hexa - Parallel entity tracker scan
+         final boolean hexaShared = this.hexa$prepareShared(); // Hexa - Shared broadcast frames
+         for (int i = 0, len = trackerEntities.size(); i < len; ++i) {
+             final Entity entity = trackerEntitiesRaw[i];
++            if (hexaSend && entity.hexa$sleepUntil >= hexaNow) continue; // Hexa - Rest player ticks
+             final ChunkMap.TrackedEntity tracker = ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity)entity).moonrise$getTrackedEntity();
+             if (tracker == null) {
+                 continue;
+             }
++            if (hexaSend && tracker.hexa$viewersSettled()) {} else // Hexa - Rest player ticks
+             if (hexaParallel && tracker.hexa$changesFound) tracker.hexa$applyChanges(); else // Hexa - Find tracker changes by slot
+             if (!hexaParallel || tracker.hexa$needsTick) // Hexa - Parallel entity tracker scan
+             ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity)tracker).moonrise$tick(((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity)entity).moonrise$getChunkData().nearbyPlayers);
+@@ -2390,6 +2398,16 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             return any != 0L;
+         }
+ 
++        /** Off turn, viewers only need a look after a first or forced one is missing, or when the entity went far. */
++        boolean hexa$viewersSettled() { // Hexa - Rest player ticks
++            if (this.lastChunkUpdate == -1L || this.lastTrackedChunk == null) {
++                return false;
++            }
++            final double dx = this.entity.getX() - this.hexa$lastFullX;
++            final double dz = this.entity.getZ() - this.hexa$lastFullZ;
++            return dx * dx + dz * dz < 4.0;
++        }
++
+         private int hexa$turn() { // Hexa - Group turns
+             return net.minecraft.server.MinecraftServer.currentTick + 3 + com.minehx.hexa.Turns.entity(this.entity.getId());
+         }
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index d08e6022aa0adad40a90214ce572662b2e65c8ba..554aa7068fe5454dcf8e273154578c9fe5d45c30 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -1025,7 +1025,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+         this.hexa$stillFor = 0;
+         // Still over the same blocks as at the last look? Then those have not changed within a few ticks.
+         final net.minecraft.world.phys.AABB box = this.getBoundingBox();
+-        if (this.getY() != this.hexa$lightY || this.hexa$recordedMovements() > 1
++        if (this.getY() != this.hexa$lightY || this.hexa$recordedMovements() > (com.minehx.hexa.ConfigManager.restTicks ? 2 : 1)
+             || Mth.floor(box.minX) != this.hexa$boxMinX || Mth.floor(box.maxX) != this.hexa$boxMaxX
+             || Mth.floor(box.minZ) != this.hexa$boxMinZ || Mth.floor(box.maxZ) != this.hexa$boxMaxZ) {
+             if (!this.hexa$touchedOnlyInertBlocks()) {
+@@ -1053,9 +1053,46 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+ 
+     /** The part of the tick that counts. Everything else is the same as in the last full tick. */
+     public final void hexa$lightBody() {
+-        ++this.hexa$skippedBodies;
+         this.computeSpeed();
+         this.hexa$skipBlockEffects(); // only inert blocks were touched
++        this.hexa$advanceTimers();
++        this.yHeadRot = this.getYRot();
++        final boolean fed = this.foodData.hexa$isIdle(this);
++        if (!fed) this.foodData.tick(this);
++        this.hexa$pickupScan();
++        // Hexa start - Rest player ticks: the next tick may be skipped if nothing wakes the player
++        if (fed && this.hurtTime <= 0 && !this.swinging && com.minehx.hexa.Turns.canRest()) {
++            this.hexa$restTick = MinecraftServer.currentTick + 1;
++        }
++        // Hexa end - Rest player ticks
++    }
++
++    // Hexa start - Rest player ticks
++    // A player for whom the last tick was a light one skips every second tick. Its timers are advanced with the next tick,
++    // or as soon as somebody asks for them (attacks).
++    private boolean hexa$owesTick;
++
++    public final boolean hexa$tryRest() {
++        if (this.hexa$restTick != MinecraftServer.currentTick || (MinecraftServer.currentTick & 1) == 0
++            || this.containerMenu != this.inventoryMenu || this.getInventory().getTimesChanged() != this.hexa$lightInventory || !this.valid) {
++            return false;
++        }
++        this.hexa$payTick();
++        this.hexa$owesTick = true;
++        return true;
++    }
++
++    @Override
++    public final void hexa$payTick() {
++        if (this.hexa$owesTick) {
++            this.hexa$owesTick = false;
++            this.hexa$advanceTimers();
++        }
++    }
++    // Hexa end - Rest player ticks
++
++    private void hexa$advanceTimers() {
++        ++this.hexa$skippedBodies;
+         this.hexa$lightMotion();
+         ++this.attackStrengthTicker;
+         ++this.itemSwapTicker;
+@@ -1066,9 +1103,6 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+         if (this.boardingCooldown > 0) --this.boardingCooldown;
+         if (this.lastHurtByPlayerMemoryTime > 0) --this.lastHurtByPlayerMemoryTime;
+         if (this.swinging) this.updateSwingTime();
+-        this.yHeadRot = this.getYRot();
+-        if (!this.foodData.hexa$isIdle(this)) this.foodData.tick(this);
+-        this.hexa$pickupScan();
+         ++this.hexa$playTime;
+         ++this.hexa$sinceDeath;
+         ++this.hexa$sinceRest;
+diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+index bfed0e0c3009f211be388be03b2953c75db8081e..98a244bc3ff36e89aa60a64e9b5657810cb0f09b 100644
+--- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+@@ -438,7 +438,21 @@ public class ServerGamePacketListenerImpl
+         // Hexa end - connect HexaBuffer
+     }
+ 
++    // Hexa start - Rest player ticks
++    /** Whether this tick can be skipped: nothing pending and the player itself has nothing to do. Still sends what is queued. */
++    public final boolean hexa$tryRest() {
++        if (this.ackBlockChangesUpTo > -1 || this.clientIsFloating || this.processedDisconnect || this.waitingForSwitchToConfig || this.waitingForRespawn
++            || this.hexa$worldBodyTick == MinecraftServer.currentTick || this.hexaBuffer == null || !this.player.hexa$tryRest()) {
++            return false;
++        }
++        this.tickCount++;
++        if (this.hexaBuffer.hasWork()) this.hexaBuffer.flush();
++        return true;
++    }
++    // Hexa end - Rest player ticks
++
+     private void hexa$tickPlayerBody() {
++        this.player.hexa$payTick(); // Hexa - Rest player ticks
+         this.resetPosition();
+         this.player.xo = this.player.getX();
+         this.player.yo = this.player.getY();
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index 5a4bb03bdaf587b126e370e296c7cdb5c87c2818..90dab8517a269484a1d96ca6a43ac6d55dc6ace7 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -387,8 +387,11 @@ public abstract class Entity implements SyncedDataHolder, DebugValueSource, Name
+     // fire, mounted or leashed, new entity data, a new viewer) wakes it; it also wakes by itself for its next regular check.
+     public int hexa$sleepUntil = Integer.MIN_VALUE;
+ 
++    protected int hexa$restTick = Integer.MIN_VALUE; // Hexa - Rest player ticks: the tick this player may skip
++
+     public final void hexa$wake() {
+         this.hexa$sleepUntil = Integer.MIN_VALUE;
++        this.hexa$restTick = Integer.MIN_VALUE; // Hexa - Rest player ticks
+     }
+ 
+     /** Advances the timers of a tick that was slept through. */
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index 43035bcc38f1addb273e058c5ae57f7bce292507..3f7f196f5d03a18206f2fdd384aa2de43d43b29d 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -4386,7 +4386,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+     @Override
+     public void setYHeadRot(float rotation) {
+         this.yHeadRot = rotation;
+-        this.hexa$wake(); // Hexa - Sleeping entities
++        this.hexa$sleepUntil = Integer.MIN_VALUE; // Hexa - Sleeping entities
+     }
+ 
+     @Override
+diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
+index 8902afcb44395ce0a1ca3b11f61bac6d295111ac..1f4b97502df60c2c3767efe765c2af5fd1bdea39 100644
+--- a/net/minecraft/world/entity/player/Player.java
++++ b/net/minecraft/world/entity/player/Player.java
+@@ -2041,21 +2041,29 @@ public abstract class Player extends Avatar implements ContainerUser {
+         return (float)(1.0 / this.getAttributeValue(Attributes.ATTACK_SPEED) * 20.0);
+     }
+ 
++    /** Advances the timers of a tick that was put off, before somebody looks at them. */
++    public void hexa$payTick() { // Hexa - Rest player ticks
++    }
++
+     public boolean cannotAttackWithItem(ItemStack stack, int adjustTicks) {
++        this.hexa$payTick(); // Hexa - Rest player ticks
+         float orDefault = stack.getOrDefault(DataComponents.MINIMUM_ATTACK_CHARGE, 0.0F);
+         float f = (this.attackStrengthTicker + adjustTicks) / this.getCurrentItemAttackStrengthDelay();
+         return orDefault > 0.0F && f < orDefault;
+     }
+ 
+     public float getAttackStrengthScale(float adjustTicks) {
++        this.hexa$payTick(); // Hexa - Rest player ticks
+         return Mth.clamp((this.attackStrengthTicker + adjustTicks) / this.getCurrentItemAttackStrengthDelay(), 0.0F, 1.0F);
+     }
+ 
+     public float getItemSwapScale(float adjustTicks) {
++        this.hexa$payTick(); // Hexa - Rest player ticks
+         return Mth.clamp((this.itemSwapTicker + adjustTicks) / this.getCurrentItemAttackStrengthDelay(), 0.0F, 1.0F);
+     }
+ 
+     public void resetAttackStrengthTicker() {
++        this.hexa$payTick(); // Hexa - Rest player ticks
+         this.attackStrengthTicker = 0;
+         this.itemSwapTicker = 0;
+     }
+@@ -2088,6 +2096,7 @@ public abstract class Player extends Avatar implements ContainerUser {
+     // Paper end - Force update attributes.
+ 
+     public void resetOnlyAttackStrengthTicker() {
++        this.hexa$payTick(); // Hexa - Rest player ticks
+         this.attackStrengthTicker = 0;
+     }
+ 

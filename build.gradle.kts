@@ -12,23 +12,23 @@ paperweight {
 
         patchFile {
             path = "purpur-server/build.gradle.kts"
-            outputFile = file("pulse-server/build.gradle.kts")
-            patchFile = file("pulse-server/build.gradle.kts.patch")
+            outputFile = file("hexa-server/build.gradle.kts")
+            patchFile = file("hexa-server/build.gradle.kts.patch")
         }
         patchFile {
             path = "purpur-api/build.gradle.kts"
-            outputFile = file("pulse-api/build.gradle.kts")
-            patchFile = file("pulse-api/build.gradle.kts.patch")
+            outputFile = file("hexa-api/build.gradle.kts")
+            patchFile = file("hexa-api/build.gradle.kts.patch")
         }
         patchRepo("paperApi") {
             upstreamPath = "paper-api"
-            patchesDir = file("pulse-api/paper-patches")
+            patchesDir = file("hexa-api/paper-patches")
             outputDir = file("upstream/paper/paper-api")
         }
         patchDir("purpurApi") {
             upstreamPath = "purpur-api"
             excludes = listOf("build.gradle.kts", "build.gradle.kts.patch", "paper-patches")
-            patchesDir = file("pulse-api/purpur-patches")
+            patchesDir = file("hexa-api/purpur-patches")
             outputDir = file("upstream/purpur/purpur-api")
         }
     }
@@ -76,14 +76,14 @@ subprojects {
 
     extensions.configure<PublishingExtension> {
         repositories {
-            maven("https://maven.pulsemc.dev/snapshots") {
-                name = "pulse"
+            maven("https://maven.minehx.com/snapshots") {
+                name = "hexa"
 
                 isAllowInsecureProtocol = true
 
                 credentials {
-                    username = (project.findProperty("pulseRepoUser") ?: System.getenv("REPO_USERNAME") ?: "").toString()
-                    password = (project.findProperty("pulseRepoPassword") ?: System.getenv("REPO_PASSWORD") ?: "").toString()
+                    username = (project.findProperty("hexaRepoUser") ?: System.getenv("REPO_USERNAME") ?: "").toString()
+                    password = (project.findProperty("hexaRepoPassword") ?: System.getenv("REPO_PASSWORD") ?: "").toString()
                 }
             }
         }

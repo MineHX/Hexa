@@ -4,7 +4,7 @@ if [ "$1" = "--snapshot" ]; then
 fi
 # Usage: run-bench.sh <jar> <label> <bots> <mode> [measureSeconds=90] [joinPerSec=50] [setupCommand]
 # Always records a JFR profile of the measured window to run/prof/<label>.jfr; MSPT is sampled every 30s.
-# Starts the server pinned to CPUs 0-7, runs bots pinned to CPUs 8-15, records PulseBench samples, stops the server.
+# Starts the server pinned to CPUs 0-7, runs bots pinned to CPUs 8-15, records HexaBench samples, stops the server.
 set -u
 cd "$(dirname "$0")"
 JAR=$1 LABEL=$2 BOTS=$3 MODE=$4 MEASURE=${5:-90} RATE=${6:-50} SETUP=${7:-}
@@ -33,7 +33,7 @@ python rcon.py "bench label $LABEL-warmup" > /dev/null
 # Bots pinned to logical CPUs 8-15 (Zen5c cores) so they don't steal from the server.
 : > run/bots-out.log
 : > run/bots-err.log
-powershell -NoProfile -Command "\$p = Start-Process -FilePath java -ArgumentList '-Dverify=${VERIFY:-false}','PulseBots.java','127.0.0.1','25565','774','run/reports/generated/reports/packets.json','$BOTS','$RATE','$MODE','$SECS','bot','$JOIN_TIMEOUT' -NoNewWindow -PassThru -RedirectStandardOutput run/bots-out.log -RedirectStandardError run/bots-err.log; Start-Sleep -Milliseconds 300; foreach (\$c in Get-CimInstance Win32_Process -Filter \"ParentProcessId=\$(\$p.Id)\") { (Get-Process -Id \$c.ProcessId).ProcessorAffinity = [IntPtr]0xFF00 }; \$p.ProcessorAffinity = [IntPtr]0xFF00; \$p.WaitForExit()" &
+powershell -NoProfile -Command "\$p = Start-Process -FilePath java -ArgumentList '-Dverify=${VERIFY:-false}','HexaBots.java','127.0.0.1','25565','774','run/reports/generated/reports/packets.json','$BOTS','$RATE','$MODE','$SECS','bot','$JOIN_TIMEOUT' -NoNewWindow -PassThru -RedirectStandardOutput run/bots-out.log -RedirectStandardError run/bots-err.log; Start-Sleep -Milliseconds 300; foreach (\$c in Get-CimInstance Win32_Process -Filter \"ParentProcessId=\$(\$p.Id)\") { (Get-Process -Id \$c.ProcessId).ProcessorAffinity = [IntPtr]0xFF00 }; \$p.ProcessorAffinity = [IntPtr]0xFF00; \$p.WaitForExit()" &
 BOTPID=$!
 # Measure only after every bot has spawned and the workload has settled.
 JOIN_DEADLINE=$(( SECONDS + JOIN_TIMEOUT + 30 ))

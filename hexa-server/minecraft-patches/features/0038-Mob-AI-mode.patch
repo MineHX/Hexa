@@ -1,0 +1,159 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 13:59:26 -0600
+Subject: [PATCH] Mob AI mode
+
+
+diff --git a/io/papermc/paper/entity/activation/ActivationRange.java b/io/papermc/paper/entity/activation/ActivationRange.java
+index 26cea2bb76017455b9d88ca97126b93490717848..f4ed69bda79e9caf68da4dc04d5b4ae3f1456ae1 100644
+--- a/io/papermc/paper/entity/activation/ActivationRange.java
++++ b/io/papermc/paper/entity/activation/ActivationRange.java
+@@ -211,7 +211,13 @@ public final class ActivationRange {
+                 return;
+             }
+             // Hexa start - Stop completed activation checks
+-            final boolean doDab = dab && entity instanceof Mob;
++            // Hexa start - Mob AI mode: frozen mobs need no activation, AI-less mobs need no DAB priority
++            if (entity instanceof Mob hexaMob && com.minehx.hexa.ConfigManager.mobAiMode != 0
++                && (hexaMob.hexa$recentlyFrozen() || hexaMob.hexa$aiDisabled() && now <= entity.activatedTick)) {
++                return;
++            }
++            final boolean doDab = dab && entity instanceof Mob hexaDabMob && (com.minehx.hexa.ConfigManager.mobAiMode == 0 || !hexaDabMob.hexa$aiDisabled());
++            // Hexa end - Mob AI mode
+             boolean needsActivation = now > entity.activatedTick;
+             if (!needsActivation && !doDab) {
+                 return;
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index 50e736d3a57c433a9f3ed831f6841f97279c8b16..f69e98bced6a19186c3c0dc99a87d1ee96e4d5cf 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1080,6 +1080,9 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             }
+             if (!hexaParallel || tracker.hexa$needsTick) // Hexa - Parallel entity tracker scan
+             ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity)tracker).moonrise$tick(((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity)entity).moonrise$getChunkData().nearbyPlayers);
++            if (entity instanceof net.minecraft.world.entity.Mob mob && mob.hexa$recentlyFrozen() && tracker.serverEntity.hexa$unchangedSinceSent()) { // Hexa - Mob AI mode: frozen mobs have nothing to sync
++                continue;
++            }
+             if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity)tracker).moonrise$hasPlayers()
+                 || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity)entity).moonrise$getChunkStatus().isOrAfter(FullChunkStatus.ENTITY_TICKING)) {
+                 tracker.serverEntity.sendChanges();
+diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
+index 3a817c92147bb78c60238f3ddc1644b721aed7a2..d14d31b5746db881f2acbe29825cd08bbc3c246b 100644
+--- a/net/minecraft/server/level/ServerEntity.java
++++ b/net/minecraft/server/level/ServerEntity.java
+@@ -94,6 +94,22 @@ public class ServerEntity {
+     }
+     // Paper end - fix desync when a player is added to the tracker
+ 
++    // Hexa start - Mob AI mode
++    // True when nothing about the entity differs from what clients were last sent, so a frozen mob needs no sync.
++    public boolean hexa$unchangedSinceSent() {
++        if (this.forceStateResync || this.entity.needsSync || this.entity.getEntityData().isDirty() || !this.entity.getPassengers().isEmpty()) {
++            return false;
++        }
++        if (this.entity instanceof LivingEntity living && !living.getAttributes().getAttributesToSync().isEmpty()) {
++            return false;
++        }
++        return this.positionCodec.base.equals(this.entity.trackingPosition())
++            && Mth.packDegrees(this.entity.getYRot()) == this.lastSentYRot
++            && Mth.packDegrees(this.entity.getXRot()) == this.lastSentXRot
++            && Mth.packDegrees(this.entity.getYHeadRot()) == this.lastSentYHeadRot;
++    }
++    // Hexa end - Mob AI mode
++
+     public void sendChanges() {
+         // Paper start - optimise collisions
+         if (((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity)this.entity).moonrise$isHardColliding()) {
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 0a854ca0d3ba27899a0104688028b214644087be..e02e0dc0eaa3ccf5ccac0962c38c1901339b4957 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -1455,6 +1455,7 @@ public class ServerLevel extends Level implements ServerEntityGetter, WorldGenLe
+         ProfilerFiller profilerFiller = Profiler.get();
+         entity.tickCount++;
+         entity.totalEntityAge++; // Paper - age-like counter for all entities
++        if (com.minehx.hexa.ConfigManager.mobAiMode == 2 && entity instanceof net.minecraft.world.entity.Mob mob && mob.hexa$frozenTick()) return; // Hexa - Mob AI mode
+         profilerFiller.push(() -> BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
+         profilerFiller.incrementCounter("tickNonPassenger");
+         final boolean isActive = io.papermc.paper.entity.activation.ActivationRange.checkIfActive(entity); // Paper - EAR 2
+diff --git a/net/minecraft/world/entity/Mob.java b/net/minecraft/world/entity/Mob.java
+index 3027c057f77bbdf54c395e2daacadac8b87c7629..102419df8ec02a4c2f5f9d6ea8b130f26cf61f7c 100644
+--- a/net/minecraft/world/entity/Mob.java
++++ b/net/minecraft/world/entity/Mob.java
+@@ -794,7 +794,7 @@ public abstract class Mob extends LivingEntity implements EquipmentUser, Leashab
+             // Hexa start - Staggered despawn checks
+             // Every mob searched for its nearest player every tick. Check every N ticks (staggered by id); a hard
+             // despawn waits at most N-1 ticks and the random soft-despawn chance is scaled by N to keep its rate.
+-            final int hexaInterval = com.minehx.hexa.ConfigManager.despawnCheckInterval;
++            final int hexaInterval = com.minehx.hexa.ConfigManager.despawnCheckInterval * (this.hexa$recentlyFrozen() ? 5 : 1); // Hexa - Mob AI mode: frozen mobs check 5x less often
+             if (hexaInterval > 1 && (this.tickCount + this.getId()) % hexaInterval != 0) {
+                 return;
+             }
+@@ -815,7 +815,7 @@ public abstract class Mob extends LivingEntity implements EquipmentUser, Leashab
+                  }
+ 
+                 if (despawnRangePair.soft().shouldDespawn(shape, dxSqr, dySqr, dzSqr, dy)) {
+-                    if (this.noActionTime > 600 && this.random.nextInt(Math.max(1, 800 / Math.max(1, com.minehx.hexa.ConfigManager.despawnCheckInterval))) == 0 && this.removeWhenFarAway(distanceSquared)) { // Hexa - Staggered despawn checks
++                    if (this.noActionTime > 600 && this.random.nextInt(Math.max(1, 800 / Math.max(1, hexaInterval))) == 0 && this.removeWhenFarAway(distanceSquared)) { // Hexa - Staggered despawn checks
+                         this.discard(EntityRemoveEvent.Cause.DESPAWN); // CraftBukkit - add Bukkit remove cause
+                     }
+                 } else {
+@@ -828,11 +828,57 @@ public abstract class Mob extends LivingEntity implements EquipmentUser, Leashab
+         }
+     }
+ 
++    // Hexa start - Mob AI mode
++    // Whether this mob runs without AI under performance.mobs.ai-mode. Bosses, tamed pets, ridden mobs and exempt
++    // types keep vanilla AI.
++    public final boolean hexa$aiDisabled() {
++        if (com.minehx.hexa.ConfigManager.mobAiMode == 0
++            || this instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon
++            || this instanceof net.minecraft.world.entity.boss.wither.WitherBoss
++            || com.minehx.hexa.ConfigManager.mobAiExempt.contains(this.getType())
++            || (this instanceof net.minecraft.world.entity.TamableAnimal tamable && tamable.isTame())
++            || (this instanceof net.minecraft.world.entity.animal.equine.AbstractHorse horse && horse.isTamed())
++            || this.getControllingPassenger() instanceof net.minecraft.world.entity.player.Player) {
++            return false;
++        }
++        return true;
++    }
++
++    // Frozen mode: a mob at rest is not ticked at all. Returns true if this tick was skipped. Anything that can change
++    // the mob (damage, death, fire, knockback, falling, leash, riding) makes it tick normally until it settles again.
++    public final boolean hexa$frozenTick() {
++        if (!this.hexa$aiDisabled() || this.hurtTime > 0 || this.deathTime > 0 || this.isRemoved()
++            || this.isLeashed() || this.isVehicle() || this.isPassenger() || this.getRemainingFireTicks() > 0 || this.isDeadOrDying()) {
++            return false;
++        }
++        final Vec3 motion = this.getDeltaMovement();
++        if (this instanceof net.minecraft.world.entity.ambient.AmbientCreature) {
++            // Bats are always flying, so they would never count as settled; without AI they just hang in place.
++        } else if (motion.x * motion.x + motion.z * motion.z > 1.0E-6 || motion.y * motion.y > 0.01
++            || !(this.onGround() || this.isInWater() || this.isNoGravity())) {
++            return false;
++        }
++        if (this.invulnerableTime > 0) {
++            --this.invulnerableTime;
++        }
++        ++this.noActionTime; // keeps random far-away despawning working
++        this.hexa$frozenAt = net.minecraft.server.MinecraftServer.currentTick;
++        return true;
++    }
++
++    public int hexa$frozenAt = Integer.MIN_VALUE;
++
++    // Frozen during the previous or current tick (the tracker and activation run before entities tick).
++    public final boolean hexa$recentlyFrozen() {
++        return this.hexa$frozenAt >= net.minecraft.server.MinecraftServer.currentTick - 1;
++    }
++    // Hexa end - Mob AI mode
++
+     @Override
+     protected final void serverAiStep() {
+         this.noActionTime++;
+         // Paper start - Allow nerfed mobs to jump and float
+-        if (!this.aware) {
++        if (!this.aware || (com.minehx.hexa.ConfigManager.mobAiMode != 0 && this.hexa$aiDisabled())) { // Hexa - Mob AI mode
+             if (this.goalFloat != null) {
+                 if (this.goalFloat.canUse()) this.goalFloat.tick();
+                 this.getJumpControl().tick();

@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 14:59:17 -0600
+Subject: [PATCH] Defer tracker list changes
+
+
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index 39d6a11554a1a88d17b6e549dadc6048b14b8b54..0cc5a069e47a2e6232d3b9f0c72e066b39d2c0f2 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1587,6 +1587,20 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             final long lastChunkUpdate = this.lastChunkUpdate;
+             final long currChunkUpdate = chunk.getUpdateCount();
+             final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk lastTrackedChunk = this.lastTrackedChunk;
++            // Hexa start - Defer tracker list changes
++            // The nearby player list of a chunk changes whenever any player within view distance crosses a chunk
++            // border: with players walking around that is nearly every tick, forcing a full pass (and a purge) for
++            // every entity. When only the list changed (same chunk, entity barely moved), handle it on a staggered
++            // tick instead; the change is kept pending, so pairing happens at most change-interval ticks later.
++            final int hexaChange = com.minehx.hexa.ConfigManager.trackerChangeInterval;
++            if (hexaChange > 1 && lastChunkUpdate != currChunkUpdate && lastTrackedChunk == chunk && lastChunkUpdate != -1) {
++                final double cdx = this.entity.getX() - this.hexa$lastFullX;
++                final double cdz = this.entity.getZ() - this.hexa$lastFullZ;
++                if (cdx * cdx + cdz * cdz < 4.0 && (net.minecraft.server.MinecraftServer.currentTick + this.entity.getId()) % hexaChange != 0) {
++                    return;
++                }
++            }
++            // Hexa end - Defer tracker list changes
+             this.lastChunkUpdate = currChunkUpdate;
+             this.lastTrackedChunk = chunk;
+ 
+@@ -1616,12 +1630,21 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+ 
+             if (lastChunkUpdate != currChunkUpdate || lastTrackedChunk != chunk) {
+                 // need to purge any players possible not in the chunk list
+-                for (final ServerPlayerConnection conn : new java.util.ArrayList<>(this.seenBy)) {
++                // Hexa start - Defer tracker list changes: only copy when something must be removed
++                java.util.ArrayList<ServerPlayer> hexaRemove = null;
++                for (final ServerPlayerConnection conn : this.seenBy) {
+                     final ServerPlayer player = conn.getPlayer();
+                     if (!players.contains(player)) {
+-                        this.removePlayer(player);
++                        if (hexaRemove == null) hexaRemove = new java.util.ArrayList<>();
++                        hexaRemove.add(player);
++                    }
++                }
++                if (hexaRemove != null) {
++                    for (int i = 0, len = hexaRemove.size(); i < len; ++i) {
++                        this.removePlayer(hexaRemove.get(i));
+                     }
+                 }
++                // Hexa end - Defer tracker list changes
+             }
+         }
+ 

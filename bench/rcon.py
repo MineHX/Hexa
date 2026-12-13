@@ -1,6 +1,6 @@
 import socket, struct, sys
 def pkt(i, t, body): b = body.encode() + b"\x00\x00"; return struct.pack("<iii", len(b) + 8, i, t) + b
-def rcon(cmd, host="127.0.0.1", port=25575, pw="pulsebench"):
+def rcon(cmd, host="127.0.0.1", port=25575, pw="hexabench"):
     s = socket.create_connection((host, port), timeout=60)
     s.sendall(pkt(1, 3, pw)); s.recv(4096)
     s.sendall(pkt(2, 2, cmd))

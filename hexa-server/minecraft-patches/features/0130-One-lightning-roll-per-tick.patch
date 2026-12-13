@@ -1,0 +1,130 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sat, 12 Dec 2026 07:21:18 -0600
+Subject: [PATCH] One lightning roll per tick
+
+In a thunderstorm every chunk near a player rolled for lightning in every tick, a chance of 1 in 100,000 each. That also
+switched off the batching of spawning turns, so a storm added about 200 us to every tick with 60 players. Now one roll per
+tick decides whether any chunk is struck and a second one which: the odds of each chunk stay the same.
+
+Config: performance.chunks.single-lightning-roll
+
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index 4508d51e4f27d52ffa84c59b386c7eda17db0e77..201bb7a22f8fda1ae5459d8bac1d0e5e40b7f6a7 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -774,11 +774,30 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+     private int[] hexa$collectedSlots = new int[0];
+     public boolean hexa$fullSpawnPass; // set on ticks on which a spawn category with its own rate (animals) is due
+ 
++    // Hexa start - One lightning roll per tick
++    // A storm used to switch off all batching above, because every chunk near a player rolled for lightning in every tick.
++    boolean hexa$thunderRolled; // lightning has been dealt with in this tick
++    private boolean hexa$thunderAll; // there is a storm, and every chunk has to roll by itself
++
++    void hexa$prepareThunder() {
++        this.hexa$thunderRolled = this.hexa$thunderAll = false;
++        if (this.level.isThundering()) {
++            final var chunks = ((ca.spottedleaf.moonrise.patches.chunk_tick_iteration.ChunkTickServerLevel)this.level).moonrise$getPlayerTickingChunks();
++            if (this.level.hexa$rollThunderOnce(chunks.size())) {
++                this.hexa$thunderRolled = true;
++                this.level.hexa$rollThunder(chunks.getRawDataUnchecked(), chunks.size(), chunk -> this.isChunkNearPlayer((ChunkMap)(Object)this, chunk.getPos(), chunk));
++            } else {
++                this.hexa$thunderAll = true;
++            }
++        }
++    }
++    // Hexa end - One lightning roll per tick
++
+     /** Whether no chunk would be collected for spawning this tick. */
+     boolean hexa$noSpawnTurn() { // Hexa - Rest ticks
+         final int interval = com.minehx.hexa.ConfigManager.spawnChunkInterval;
+         final long time = this.level.getGameTime();
+-        if (interval <= 1 || com.minehx.hexa.Turns.spawnClock(time) % interval == 0L || !com.minehx.hexa.ConfigManager.spawnBackoff || !com.minehx.hexa.Turns.canRest() || this.level.isThundering()) {
++        if (interval <= 1 || com.minehx.hexa.Turns.spawnClock(time) % interval == 0L || !com.minehx.hexa.ConfigManager.spawnBackoff || !com.minehx.hexa.Turns.canRest() || this.hexa$thunderAll) {
+             return false;
+         }
+         final int chunks = ((ca.spottedleaf.moonrise.patches.chunk_tick_iteration.ChunkTickServerLevel)this.level).moonrise$getPlayerTickingChunks().size();
+@@ -870,7 +889,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         final int size = tickingChunks.size();
+ 
+         // Hexa start - Batched chunk ticks
+-        if (com.minehx.hexa.ConfigManager.spawnBackoff && com.minehx.hexa.ConfigManager.spawnChunkInterval > 1 && !this.level.isThundering()) {
++        if (com.minehx.hexa.ConfigManager.spawnBackoff && com.minehx.hexa.ConfigManager.spawnChunkInterval > 1 && !this.hexa$thunderAll) {
+             this.hexa$collectWithBackoff(output, raw, size);
+             return;
+         }
+@@ -880,7 +899,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         // Apply the staggered spawn turn before the per-player range check, which otherwise runs for every ticking
+         // chunk every tick. Thunder needs every chunk, so storms use the full pass.
+         final int stride = com.minehx.hexa.ConfigManager.spawnChunkInterval;
+-        final boolean stagger = stride > 1 && !this.level.isThundering();
++        final boolean stagger = stride > 1 && !this.hexa$thunderAll;
+         final int time = (int) this.level.getGameTime();
+         this.hexa$collectStride = stagger ? stride : 1;
+         // Hexa end - Stagger spawning chunk collection
+diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
+index a9db7330a45cf1acac6bfbddd916a18ead02b007..fbe92ff1559b4333f0b11c252b6c18c48caaeb24 100644
+--- a/net/minecraft/server/level/ServerChunkCache.java
++++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -629,6 +629,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+ 
+     private void tickChunks(ProfilerFiller profiler, long timeInhabited) {
+         this.hexa$addQueuedSpawn(); // Hexa - Queue spawned mobs
++        this.chunkMap.hexa$prepareThunder(); // Hexa - One lightning roll per tick
+         profiler.push("naturalSpawnCount");
+         // Hexa start - Rest ticks
+         if (this.lastSpawnState != null && com.minehx.hexa.Turns.spawnStateClock(this.level.getGameTime()) % Math.max(1, com.minehx.hexa.ConfigManager.spawnStateInterval) != 0 && this.chunkMap.hexa$noSpawnTurn()) {
+@@ -757,7 +758,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+     private void tickSpawningChunk(LevelChunk chunk, long timeInhabited, List<MobCategory> spawnCategories, NaturalSpawner.SpawnState spawnState) {
+         ChunkPos pos = chunk.getPos();
+         chunk.incrementInhabitedTime(timeInhabited * this.chunkMap.hexa$collectStride); // Hexa - Stagger spawning chunk collection
+-        if (true) { // Paper - rewrite chunk system
++        if (!this.chunkMap.hexa$thunderRolled) { // Paper - rewrite chunk system // Hexa - One lightning roll per tick
+             this.level.tickThunder(chunk);
+         }
+ 
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 9b0036067801fb25362831876230b0628ecc81fb..f8d799cb4069eac16d5f5632fe2ef829b02bc43d 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -1074,14 +1074,38 @@ public class ServerLevel extends Level implements ServerEntityGetter, WorldGenLe
+         profilerFiller.pop();
+     }
+ 
++    // Hexa start - One lightning roll per tick
+     public void tickThunder(LevelChunk chunk) {
++        this.hexa$tickThunder(chunk, false);
++    }
++
++    /** Whether lightning is rare enough for one roll per tick for all chunks together. */
++    public boolean hexa$rollThunderOnce(final int chunks) {
++        return com.minehx.hexa.ConfigManager.lightningRoll && this.spigotConfig.thunderChance >= 8 * chunks;
++    }
++
++    /**
++     * Every chunk has a chance of 1 in 100,000 per tick to be struck. Instead of rolling that for every chunk, roll once
++     * whether any of them is hit, and then which one: the odds are the same for each chunk.
++     */
++    public void hexa$rollThunder(final LevelChunk[] chunks, final int size, final java.util.function.Predicate<LevelChunk> eligible) {
++        if (size > 0 && this.isRaining() && this.random.nextInt(this.spigotConfig.thunderChance) < size) {
++            final LevelChunk chunk = chunks[this.random.nextInt(size)];
++            if (eligible.test(chunk)) {
++                this.hexa$tickThunder(chunk, true);
++            }
++        }
++    }
++
++    private void hexa$tickThunder(LevelChunk chunk, final boolean hit) {
++        // Hexa end - One lightning roll per tick
+         ChunkPos pos = chunk.getPos();
+         boolean isRaining = this.isRaining();
+         int minBlockX = pos.getMinBlockX();
+         int minBlockZ = pos.getMinBlockZ();
+         ProfilerFiller profilerFiller = Profiler.get();
+         profilerFiller.push("thunder");
+-        if (!this.paperConfig().environment.disableThunder && isRaining && this.isThundering() && this.spigotConfig.thunderChance > 0 && this.random.nextInt(this.spigotConfig.thunderChance) == 0) { // Spigot // Paper - Option to disable thunder
++        if (!this.paperConfig().environment.disableThunder && isRaining && this.isThundering() && this.spigotConfig.thunderChance > 0 && (hit || this.random.nextInt(this.spigotConfig.thunderChance) == 0)) { // Hexa - One lightning roll per tick // Spigot // Paper - Option to disable thunder
+             BlockPos blockPos = this.findLightningTargetAround(this.getBlockRandomPos(minBlockX, 0, minBlockZ, 15));
+             if (this.isRainingAt(blockPos)) {
+                 DifficultyInstance currentDifficultyAt = this.getCurrentDifficultyAt(blockPos);

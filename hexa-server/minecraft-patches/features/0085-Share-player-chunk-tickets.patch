@@ -1,0 +1,165 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 22:26:53 -0600
+Subject: [PATCH] Share player chunk tickets
+
+
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
+index 7129c5e1920008ac54f3a8ac83f5589396f4e4e9..60cbc406f3f40dbe80258628a528c2d8c787e42c 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
+@@ -184,6 +184,74 @@ public final class RegionizedPlayerChunkLoader {
+         this.world = world;
+     }
+ 
++    // Hexa start - Share player chunk tickets
++    // Every player holds a ticket on every chunk around them. With many players in one place each chunk collects a
++    // ticket per player, and each chunk border crossing inserts into and removes from dozens of those long sorted
++    // sets. Only the highest level matters, so players share one ticket per chunk and level: it is added for the
++    // first holder and removed (leaving the usual delayed unload ticket) with the last.
++    private static final Long HEXA_SHARED_ID = 0L; // player ids start at 1
++    private static final int HEXA_COUNT_BITS = 21;
++    private static final long HEXA_COUNT_MASK = (1L << HEXA_COUNT_BITS) - 1L;
++    final boolean hexa$shareTickets = com.minehx.hexa.ConfigManager.sharePlayerTickets; // fixed while the world is loaded
++    private final it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap hexa$holders = new it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap();
++    // One queue for all players: the holder counts change right away, so whoever flushes next must also flush the
++    // ticket another player has already queued.
++    private final ArrayDeque<ChunkHolderManager.TicketOperation<?, ?>> hexa$sharedTicketOps = new ArrayDeque<>();
++
++    private static int hexa$holderShift(final int level) {
++        return level == TICK_TICKET_LEVEL ? 0 : level == GENERATED_TICKET_LEVEL ? HEXA_COUNT_BITS : HEXA_COUNT_BITS * 2;
++    }
++
++    private boolean hexa$hold(final long chunk, final int level) {
++        final int shift = hexa$holderShift(level);
++        return ((this.hexa$holders.addTo(chunk, 1L << shift) >>> shift) & HEXA_COUNT_MASK) == 0L;
++    }
++
++    private boolean hexa$release(final long chunk, final int level) {
++        final int shift = hexa$holderShift(level);
++        final long before = this.hexa$holders.get(chunk);
++        final long count = (before >>> shift) & HEXA_COUNT_MASK;
++        if (count == 0L) {
++            throw new IllegalStateException("Player chunk ticket released more often than it was added");
++        }
++        final long after = before - (1L << shift);
++        if (after == 0L) {
++            this.hexa$holders.remove(chunk);
++        } else {
++            this.hexa$holders.put(chunk, after);
++        }
++        return count == 1L;
++    }
++
++    void hexa$addTicket(final long chunk, final int level) {
++        if (this.hexa$hold(chunk, level)) {
++            this.hexa$sharedTicketOps.addLast(ChunkHolderManager.TicketOperation.addOp(chunk, PLAYER_TICKET, level, HEXA_SHARED_ID));
++        }
++    }
++
++    void hexa$moveTicket(final long chunk, final int to, final int from) {
++        final boolean add = this.hexa$hold(chunk, to);
++        final boolean remove = this.hexa$release(chunk, from);
++        if (add && remove) {
++            this.hexa$sharedTicketOps.addLast(ChunkHolderManager.TicketOperation.addAndRemove(
++                chunk, PLAYER_TICKET, to, HEXA_SHARED_ID, PLAYER_TICKET, from, HEXA_SHARED_ID
++            ));
++        } else if (add) {
++            this.hexa$sharedTicketOps.addLast(ChunkHolderManager.TicketOperation.addOp(chunk, PLAYER_TICKET, to, HEXA_SHARED_ID));
++        } else if (remove) {
++            this.hexa$sharedTicketOps.addLast(ChunkHolderManager.TicketOperation.removeOp(chunk, PLAYER_TICKET, from, HEXA_SHARED_ID));
++        }
++    }
++
++    void hexa$delayTicket(final long chunk, final int level) {
++        if (this.hexa$release(chunk, level)) {
++            this.hexa$sharedTicketOps.addLast(ChunkHolderManager.TicketOperation.addAndRemove(
++                chunk, PLAYER_TICKET_DELAYED, level, HEXA_SHARED_ID, PLAYER_TICKET, level, HEXA_SHARED_ID
++            ));
++        }
++    }
++    // Hexa end - Share player chunk tickets
++
+     public void addPlayer(final ServerPlayer player) {
+         TickThread.ensureTickThread(player, "Cannot add player to player chunk loader async");
+         if (!((ChunkSystemServerPlayer)player).moonrise$isRealPlayer()) {
+@@ -396,12 +464,28 @@ public final class RegionizedPlayerChunkLoader {
+ 
+         private volatile boolean removed;
+ 
++        private final RegionizedPlayerChunkLoader hexa$tickets; // Hexa - Share player chunk tickets: null when off
++
+         public PlayerChunkLoaderData(final ServerLevel world, final ServerPlayer player) {
+             this.world = world;
+             this.player = player;
++            // Hexa start - Share player chunk tickets
++            final RegionizedPlayerChunkLoader loader = ((ChunkSystemServerLevel)world).moonrise$getPlayerChunkLoader();
++            this.hexa$tickets = loader.hexa$shareTickets ? loader : null;
++            // Hexa end - Share player chunk tickets
+         }
+ 
+         private void flushDelayedTicketOps() {
++            // Hexa start - Share player chunk tickets
++            if (this.hexa$tickets != null) {
++                final ArrayDeque<ChunkHolderManager.TicketOperation<?, ?>> shared = this.hexa$tickets.hexa$sharedTicketOps;
++                if (!shared.isEmpty()) {
++                    ((ChunkSystemServerLevel)this.world).moonrise$getChunkTaskScheduler().chunkHolderManager.performTicketUpdates(shared);
++                    shared.clear();
++                }
++                return;
++            }
++            // Hexa end - Share player chunk tickets
+             if (this.delayedTicketOps.isEmpty()) {
+                 return;
+             }
+@@ -474,6 +558,12 @@ public final class RegionizedPlayerChunkLoader {
+                     return;
+                 }
+ 
++                // Hexa start - Share player chunk tickets
++                if (parameter.hexa$tickets != null) {
++                    parameter.hexa$tickets.hexa$delayTicket(chunk, level);
++                    return;
++                }
++                // Hexa end - Share player chunk tickets
+                 parameter.pushDelayedTicketOp(ChunkHolderManager.TicketOperation.addAndRemove(
+                         chunk,
+                         PLAYER_TICKET_DELAYED, level, parameter.idBoxed,
+@@ -496,6 +586,13 @@ public final class RegionizedPlayerChunkLoader {
+                     return;
+                 }
+ 
++                // Hexa start - Share player chunk tickets
++                if (parameter.hexa$tickets != null) {
++                    parameter.hexa$tickets.hexa$delayTicket(chunk, TICK_TICKET_LEVEL);
++                    parameter.hexa$tickets.hexa$addTicket(chunk, GENERATED_TICKET_LEVEL);
++                    return;
++                }
++                // Hexa end - Share player chunk tickets
+                 // Since we are possibly downgrading the ticket level, we add the delayed unload ticket so that
+                 // the level is kept for a short period of time
+                 parameter.pushDelayedTicketOp(ChunkHolderManager.TicketOperation.addAndRemove(
+@@ -690,6 +787,7 @@ public final class RegionizedPlayerChunkLoader {
+                     if (prev != CHUNK_TICKET_STAGE_NONE) {
+                         throw new IllegalStateException("Previous state should be " + CHUNK_TICKET_STAGE_NONE + ", not " + prev);
+                     }
++                    if (this.hexa$tickets != null) this.hexa$tickets.hexa$addTicket(chunk, LOADED_TICKET_LEVEL); else // Hexa - Share player chunk tickets
+                     this.pushDelayedTicketOp(
+                         ChunkHolderManager.TicketOperation.addOp(
+                             chunk, PLAYER_TICKET, LOADED_TICKET_LEVEL, this.idBoxed
+@@ -778,6 +876,7 @@ public final class RegionizedPlayerChunkLoader {
+                 if (prev != CHUNK_TICKET_STAGE_LOADED) {
+                     throw new IllegalStateException("Previous state should be " + CHUNK_TICKET_STAGE_LOADED + ", not " + prev);
+                 }
++                if (this.hexa$tickets != null) this.hexa$tickets.hexa$moveTicket(chunkKey, GENERATED_TICKET_LEVEL, LOADED_TICKET_LEVEL); else // Hexa - Share player chunk tickets
+                 this.pushDelayedTicketOp(
+                     ChunkHolderManager.TicketOperation.addAndRemove(
+                             chunkKey,
+@@ -803,6 +902,7 @@ public final class RegionizedPlayerChunkLoader {
+ 
+                 // only gets here if all neighbours were marked as generated or ticking themselves
+                 this.tickingQueue.dequeueLong();
++                if (this.hexa$tickets != null) this.hexa$tickets.hexa$moveTicket(pendingTicking, TICK_TICKET_LEVEL, GENERATED_TICKET_LEVEL); else // Hexa - Share player chunk tickets
+                 this.pushDelayedTicketOp(
+                     ChunkHolderManager.TicketOperation.addAndRemove(
+                             pendingTicking,

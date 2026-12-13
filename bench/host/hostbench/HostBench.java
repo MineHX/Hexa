@@ -1,4 +1,4 @@
-package dev.pulsemc.bench;
+package com.minehx.bench;
 
 import java.io.IOException;
 import java.nio.file.*;
@@ -54,7 +54,7 @@ public final class HostBench extends JavaPlugin {
                 else {
                     for (int i = 1; i <= Integer.parseInt(a[4]); i++) for (String mode : new String[]{"off", "on"}) {
                         boolean parallel = a.length > 5 && a[5].equals("parallel"); // what is switched off and on: parallel player ticks or the move listener
-                        if (parallel) Class.forName("dev.pulsemc.pulse.ConfigManager").getField("parallelPlayerTicks").setBoolean(null, mode.equals("on"));
+                        if (parallel) Class.forName("com.minehx.hexa.ConfigManager").getField("parallelPlayerTicks").setBoolean(null, mode.equals("on"));
                         else command("movelistener " + mode);
                         Thread.sleep(1000);
                         run(a[1] + (parallel ? "-parallel-" : "-listener-") + mode + i, count, seconds, "crowd");
@@ -102,7 +102,7 @@ public final class HostBench extends JavaPlugin {
     private void threads(String name, int count, int seconds, String plan) throws Exception {
         List<String> steps = new ArrayList<>(List.of(plan.split(",")));
         List<String> back = new ArrayList<>(steps); Collections.reverse(back); steps.addAll(back);
-        Class<?> config = Class.forName("dev.pulsemc.pulse.ConfigManager");
+        Class<?> config = Class.forName("com.minehx.hexa.ConfigManager");
         String all = "";
         for (String l : read("/proc/self/status").split("\n")) if (l.startsWith("Cpus_allowed_list:")) all = l.substring(18).trim();
         boolean wasOn = config.getField("parallelPlayerTicks").getBoolean(null); int before = config.getField("parallelPlayerThreads").getInt(null);
@@ -141,9 +141,9 @@ public final class HostBench extends JavaPlugin {
      * Separate runs differ by 1-2 ms on a shared machine, which hides small gains. Parallel player ticks are on.
      */
     private void toggle(String name, int count, int seconds, String what, int rounds, String mode) throws Exception {
-        String[] w = what.contains("#") ? what.split("#") : new String[]{"dev.pulsemc.pulse.ConfigManager", what};
+        String[] w = what.contains("#") ? what.split("#") : new String[]{"com.minehx.hexa.ConfigManager", what};
         var field = Class.forName(w[0]).getField(w[1]);
-        var parallel = Class.forName("dev.pulsemc.pulse.ConfigManager").getField("parallelPlayerTicks");
+        var parallel = Class.forName("com.minehx.hexa.ConfigManager").getField("parallelPlayerTicks");
         boolean before = field.getBoolean(null), parallelBefore = parallel.getBoolean(null);
         Process crowd = null;
         try {
@@ -215,7 +215,7 @@ public final class HostBench extends JavaPlugin {
         List<String> cmd = new ArrayList<>();
         if (Files.isExecutable(Path.of("/usr/bin/taskset"))) cmd.addAll(List.of("/usr/bin/taskset", "-c", BOT_CPUS));
         cmd.addAll(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), count > 1000 ? "-Xmx2500m" : "-Xmx700m", "-XX:+UseParallelGC", "-Dverify=true", "-Dreaders=4",
-            "-cp", "bench/bots.jar", "PulseBots", "127.0.0.1", "" + Bukkit.getPort(), "774", "bench/packets.json", "" + count, "50", mode, "" + stay, "bot", "" + joinTimeout));
+            "-cp", "bench/bots.jar", "HexaBots", "127.0.0.1", "" + Bukkit.getPort(), "774", "bench/packets.json", "" + count, "50", mode, "" + stay, "bot", "" + joinTimeout));
         bots = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log.toFile()).start();
         long deadline = System.currentTimeMillis() + (joinTimeout + 30) * 1000L;
         while (!Files.readString(log).contains("online=" + count + " ")) {
@@ -275,7 +275,7 @@ public final class HostBench extends JavaPlugin {
             List<String> cmd = new ArrayList<>();
             if (Files.isExecutable(Path.of("/usr/bin/taskset"))) cmd.addAll(List.of("/usr/bin/taskset", "-c", BOT_CPUS));
             cmd.addAll(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Xmx300m", "-XX:+UseSerialGC",
-                "-cp", "bench/bots.jar", "PulseBots", "127.0.0.1", "" + Bukkit.getPort(), "774", "bench/packets.json", "1", "50", "crowd", "" + stay, "bot", "60"));
+                "-cp", "bench/bots.jar", "HexaBots", "127.0.0.1", "" + Bukkit.getPort(), "774", "bench/packets.json", "1", "50", "crowd", "" + stay, "bot", "60"));
             bots = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log.toFile()).start();
             for (int t = 0; t < 400 && !botsOnline(); t++) Thread.sleep(25);
             Thread.sleep(1500); // the last 100 ticks then hold the join and everything it caused
@@ -295,7 +295,7 @@ public final class HostBench extends JavaPlugin {
 
     private void summary(String label, int count) throws IOException {
         double ms = 0, ticks = 0; boolean full = true; int most = 0; // real players may join meanwhile, they just add load
-        for (String l : Files.readAllLines(Path.of("plugins", "PulseBench", "results.csv"))) {
+        for (String l : Files.readAllLines(Path.of("plugins", "HexaBench", "results.csv"))) {
             String[] f = l.split(","); if (!f[1].equals(label)) continue;
             say(f[6] + " ms avg | min " + (f.length > 12 ? f[12] : "?") + " p50 " + f[7] + " p95 " + f[8] + " p99 " + f[9] + " max " + f[10] + " | tps " + f[11] + " | players " + f[2] + " entities " + f[3] + " chunks " + f[4]);
             ticks += Double.parseDouble(f[5]); ms += Double.parseDouble(f[5]) * Double.parseDouble(f[6]); int on = Integer.parseInt(f[2]); full &= on >= count; most = Math.max(most, on);

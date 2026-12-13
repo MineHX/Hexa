@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 09:33:55 -0600
+Subject: [PATCH] Stop completed activation checks
+
+Entity-centric activation took 2.40% of self samples in the 100-player factions profile. Skip the nearby-player lookup for entities that have already been activated and do not use DAB, and end the player scan once both activation and the minimum DAB priority are known.
+
+diff --git a/io/papermc/paper/entity/activation/ActivationRange.java b/io/papermc/paper/entity/activation/ActivationRange.java
+index f5558891472778b6cbdc2e84a0826e512a3fafb4..26cea2bb76017455b9d88ca97126b93490717848 100644
+--- a/io/papermc/paper/entity/activation/ActivationRange.java
++++ b/io/papermc/paper/entity/activation/ActivationRange.java
+@@ -210,6 +210,13 @@ public final class ActivationRange {
+             if (!tickMarkers && entity instanceof Marker) {
+                 return;
+             }
++            // Hexa start - Stop completed activation checks
++            final boolean doDab = dab && entity instanceof Mob;
++            boolean needsActivation = now > entity.activatedTick;
++            if (!needsActivation && !doDab) {
++                return;
++            }
++            // Hexa end - Stop completed activation checks
+             final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk tracked = nearbyPlayers.getChunk(entity.chunkPosition());
+             if (tracked == null) {
+                 return;
+@@ -223,11 +230,6 @@ public final class ActivationRange {
+                 : type == ActivationType.ANIMAL ? animal : type == ActivationType.MONSTER ? monster
+                 : type == ActivationType.WATER ? water : type == ActivationType.FLYING_MONSTER ? flying
+                 : type == ActivationType.VILLAGER ? villager : maxRange;
+-            final boolean doDab = dab && entity instanceof Mob;
+-            boolean needsActivation = now > entity.activatedTick;
+-            if (!needsActivation && !doDab) {
+-                return;
+-            }
+             final AABB box = entity.getBoundingBox();
+             final net.minecraft.server.level.ServerPlayer[] raw = players.getRawDataUnchecked();
+             for (int i = 0, len = players.size(); i < len; ++i) {
+@@ -245,7 +247,9 @@ public final class ActivationRange {
+                 }
+                 if (doDab) {
+                     hexa$updatePriority(entity, player);
+-                } else if (!needsActivation) {
++                }
++                // Hexa - Stop completed activation checks: no other player can lower priority below one.
++                if (!needsActivation && (!doDab || entity.hexa$activatedPriority == 1)) {
+                     return;
+                 }
+             }

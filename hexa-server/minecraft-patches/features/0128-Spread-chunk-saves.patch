@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sat, 12 Dec 2026 06:45:45 -0600
+Subject: [PATCH] Spread chunk saves
+
+Chunks that were loaded together came due for saving together, up to 24 in every tick: ticks of 4 to 14 ms five minutes after
+a group of players joined. While ticks rest, only every fourth tick saves now, and only as many chunks as needed to keep up.
+
+Config: performance.chunks.spread-saves
+
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
+index 8d946787c5f0f5b33d0237b08d9dfbb7427cbdea..9e3e2e58fdbd180001bebfec89b16559bff12924 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
+@@ -267,7 +267,17 @@ public final class ChunkHolderManager {
+         final List<NewChunkHolder> reschedule = new ArrayList<>();
+         final long currentTick = this.currentTick;
+         final long maxSaveTime = currentTick - Math.max(1L, PlatformHooks.get().configAutoSaveInterval(this.world));
+-        final int maxToSave = PlatformHooks.get().configMaxAutoSavePerTick(this.world);
++        // Hexa start - Spread chunk saves
++        // Chunks that were loaded together are due together, and then up to 24 of them were saved in every tick: several
++        // milliseconds each. While ticks rest, only every fourth tick saves, and just as many as needed to keep up.
++        int maxToSave = PlatformHooks.get().configMaxAutoSavePerTick(this.world);
++        if (com.minehx.hexa.ConfigManager.spreadChunkSaves && com.minehx.hexa.Turns.canRest()) {
++            if ((net.minecraft.server.MinecraftServer.currentTick & 3) != 1) {
++                return;
++            }
++            maxToSave = (int) Math.min(maxToSave, 1L + 8L * this.autoSaveQueue.size() / Math.max(1L, PlatformHooks.get().configAutoSaveInterval(this.world)));
++        }
++        // Hexa end - Spread chunk saves
+         for (int autoSaved = 0; autoSaved < maxToSave && !this.autoSaveQueue.isEmpty();) {
+             final NewChunkHolder holder = this.autoSaveQueue.first();
+ 

@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sat, 12 Dec 2026 02:25:40 -0600
+Subject: [PATCH] Inline small tracker scans
+
+Tracking took 14% of p88-repeat60 main-thread samples. Run small scans over the same snapshot without executor submissions and a join barrier. Toggle performance.tracker.inline-small-scans.
+
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index 2e57bc44d10adf72d83aa13fa376c4c16b307fa7..6156ad07a04f806ff9bbcda0d94109cc884e99e5 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1472,11 +1472,38 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+     private static java.util.concurrent.ExecutorService hexaTrackerPool;
+     private static int hexaTrackerPoolSize;
+ 
++    // Hexa start - Inline small tracker scans
++    private void hexa$scanRange(final Entity[] entities, final int from, final int to) {
++        for (int i = from; i < to; ++i) {
++            final Entity entity = entities[i];
++            final TrackedEntity tracker = entity.moonrise$getTrackedEntity();
++            if (tracker != null) {
++                try {
++                    tracker.hexa$needsTick = tracker.hexa$scan(entity.moonrise$getChunkData().nearbyPlayers);
++                } catch (final Throwable throwable) {
++                    tracker.hexa$changesFound = false;
++                    tracker.hexa$needsTick = true;
++                }
++            }
++        }
++    }
++    // Hexa end - Inline small tracker scans
++
+     private boolean hexa$parallelScan(final Entity[] entities, final int len) {
+         final int threads = com.minehx.hexa.ConfigManager.trackerThreads;
+         if (threads <= 1 || len < 128 || !com.minehx.hexa.ConfigManager.cheapEntityChecks || com.minehx.hexa.ParallelWorlds.inParallelPhase()) { // Hexa - Parallel world ticking: the scan pool is shared
+             return false;
+         }
++        // Hexa start - Inline small tracker scans
++        // With a small viewer set, most slot scans compare one mask. Avoid waking and joining
++        // a pool for these while retaining the same snapshot before any tracking callbacks run.
++        if (com.minehx.hexa.ConfigManager.inlineSmallTrackerScans
++            && com.minehx.hexa.ConfigManager.trackerSlotScan
++            && (long) len * this.level.players().size() <= 32768L) {
++            this.hexa$scanRange(entities, 0, len);
++            return true;
++        }
++        // Hexa end - Inline small tracker scans
+         if (hexaTrackerPool == null || hexaTrackerPoolSize != threads) {
+             if (hexaTrackerPool != null) {
+                 hexaTrackerPool.shutdown();
+@@ -1496,17 +1523,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             int slice;
+             while ((slice = next.getAndIncrement()) < slices) {
+                 final int to = (int) ((long) (slice + 1) * len / slices);
+-                for (int i = (int) ((long) slice * len / slices); i < to; ++i) {
+-                    final Entity entity = entities[i];
+-                    final ChunkMap.TrackedEntity tracker = ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity)entity).moonrise$getTrackedEntity();
+-                    if (tracker != null) {
+-                        try {
+-                            tracker.hexa$needsTick = tracker.hexa$scan(((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity)entity).moonrise$getChunkData().nearbyPlayers);
+-                        } catch (final Throwable throwable) {
+-                            tracker.hexa$needsTick = true; // fall back to the normal update
+-                        }
+-                    }
+-                }
++                this.hexa$scanRange(entities, (int) ((long) slice * len / slices), to); // Hexa - Inline small tracker scans
+             }
+         };
+         final java.util.concurrent.Future<?>[] futures = new java.util.concurrent.Future<?>[threads - 1];

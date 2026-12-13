@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sat, 12 Dec 2026 03:07:19 -0600
+Subject: [PATCH] Resting minecarts
+
+Ten chest minecarts in mineshafts below spawn took 5% of the tick with 60 players. A cart whose tick changed
+nothing is now only ticked fully once a second until something moves or hits it or its rail changes.
+
+Config: performance.entities.resting-minecarts
+
+diff --git a/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java b/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
+index 48099ae66045b6e78ec52832e3b972ac9c9bc246..2cda44caf4f45e825204c29ca9c2c4e2400683df 100644
+--- a/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
++++ b/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
+@@ -285,8 +285,66 @@ public abstract class AbstractMinecart extends VehicleEntity {
+         return this.isInWater() ? 0.005 : 0.04;
+     }
+ 
++    // Hexa start - Resting minecarts
++    // A cart standing on a rail is projected onto the track, moved by nothing and checked for blocks and water every tick.
++    // Once a tick changed nothing, the next ones would not either: skip them until something moves or hits the cart, the rail
++    // changes, or a second has passed. Others bumping into the cart change its motion, so they end the rest as well.
++    private int hexa$restTicks;
++    private double hexa$restX, hexa$restY, hexa$restZ;
++    private float hexa$restYaw;
++    private Vec3 hexa$restMotion;
++    private BlockState hexa$restAt, hexa$restBelow;
++
++    private boolean hexa$isResting() {
++        if (this.hexa$restTicks <= 0) {
++            return false;
++        }
++        --this.hexa$restTicks;
++        final Vec3 motion = this.getDeltaMovement();
++        if (this.getX() == this.hexa$restX && this.getY() == this.hexa$restY && this.getZ() == this.hexa$restZ && this.getYRot() == this.hexa$restYaw
++            && (motion == this.hexa$restMotion || motion.equals(this.hexa$restMotion)) && !this.isVehicle() && !this.isPassenger()
++            && this.getHurtTime() <= 0 && this.getDamage() <= 0.0F) {
++            final BlockPos at = this.blockPosition();
++            if (this.level().getBlockState(at) == this.hexa$restAt && this.level().getBlockState(at.below()) == this.hexa$restBelow) {
++                return true;
++            }
++        }
++        this.hexa$restTicks = 0;
++        return false;
++    }
++
++    private void hexa$planRest(final double x, final double y, final double z, final float yaw, final Vec3 motion) {
++        if (!com.minehx.hexa.ConfigManager.restingMinecarts || this.isNewBehavior || this instanceof MinecartFurnace || !this.onRails && !this.onGround()
++            || Math.abs(this.getX() - x) > 1.0E-4 || Math.abs(this.getY() - y) > 1.0E-4 || Math.abs(this.getZ() - z) > 1.0E-4 || this.getYRot() != yaw
++            || Math.abs(motion.x) > 1.0E-4 || Math.abs(motion.z) > 1.0E-4 || Math.abs(this.getDeltaMovement().y - motion.y) > 1.0E-7
++            || this.isVehicle() || this.isPassenger() || this.isInWater() || this.isInLava() || this.getHurtTime() > 0 || this.getDamage() > 0.0F
++            || org.bukkit.event.vehicle.VehicleUpdateEvent.getHandlerList().getRegisteredListeners().length != 0) {
++            return;
++        }
++        final BlockPos at = this.blockPosition();
++        this.hexa$restAt = this.level().getBlockState(at);
++        this.hexa$restBelow = this.level().getBlockState(at.below());
++        if (this.hexa$restAt.is(Blocks.ACTIVATOR_RAIL) || this.hexa$restBelow.is(Blocks.ACTIVATOR_RAIL)) {
++            return; // acts on the cart every tick
++        }
++        this.hexa$restX = this.getX();
++        this.hexa$restY = this.getY();
++        this.hexa$restZ = this.getZ();
++        this.hexa$restYaw = yaw;
++        if (motion.x != 0.0 || motion.z != 0.0) this.setDeltaMovement(0.0, motion.y, 0.0); // drag never quite gets it to zero
++        this.hexa$restMotion = this.getDeltaMovement();
++        this.hexa$restTicks = 19;
++    }
++    // Hexa end - Resting minecarts
++
+     @Override
+     public void tick() {
++        // Hexa start - Resting minecarts
++        if (this.hexa$isResting()) {
++            return;
++        }
++        final Vec3 hexa$motion = this.getDeltaMovement();
++        // Hexa end - Resting minecarts
+         // Purpur start - Minecart settings and WASD controls
+         if (!this.isNewBehavior) {
+             if (storedMaxSpeed != level().purpurConfig.minecartMaxSpeed) {
+@@ -335,6 +393,7 @@ public abstract class AbstractMinecart extends VehicleEntity {
+         }
+ 
+         this.firstTick = false;
++        this.hexa$planRest(prevX, prevY, prevZ, prevYaw, hexa$motion); // Hexa - Resting minecarts
+     }
+ 
+     public boolean isFirstTick() {

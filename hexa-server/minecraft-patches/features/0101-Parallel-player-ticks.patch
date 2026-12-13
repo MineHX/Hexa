@@ -1,0 +1,427 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 23:56:04 -0600
+Subject: [PATCH] Parallel player ticks
+
+
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index 6590e4dd103db4b81621445256c2d8aa9d6ff34b..b749eba3adbad0255942b9ebf5429736d4804a04 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -1920,6 +1920,12 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+                 this.isIteratingOverLevels = false;
+             }
+         }
++        // Hexa start - Parallel player ticks
++        if (com.minehx.hexa.ConfigManager.parallelPlayerTicks && !this.isPaused()
++            && !(com.minehx.hexa.ConfigManager.parallelWorldTicking && com.minehx.hexa.ConfigManager.parallelWorldPlayerTicks)) {
++            com.minehx.hexa.ParallelPlayers.tick(this.playerList.getPlayers());
++        }
++        // Hexa end - Parallel player ticks
+         this.tickConnection();
+         profilerFiller.popPush("players");
+         this.playerList.tick();
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index a3801948947bfe208c3574e658b105258ce17ce9..12ce7bb44bf8bf001c25ffcf21f9f086c2f03ce3 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -739,6 +739,11 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+         // Hexa - Idle player fast path: an idle player's own inventory is diffed only on its check ticks (clicks
+         // synchronize themselves), instead of comparing every slot every tick.
+         if (--this.containerUpdateDelay <= 0 && (this.containerMenu != this.inventoryMenu || !this.hexa$idleTick())) {
++            // Hexa start - Parallel player ticks
++            if (com.minehx.hexa.ParallelPlayers.active()) {
++                if (this.containerMenu.hexa$hasChanges()) com.minehx.hexa.ParallelPlayers.defer(this, this.containerMenu::broadcastChanges);
++            } else
++            // Hexa end - Parallel player ticks
+             this.containerMenu.broadcastChanges();
+             // Broadcast equipment and crafting slots when the player is in a container, fixes MC-297508
+             if (this.containerMenu != this.inventoryMenu) {
+@@ -891,6 +896,47 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+     }
+     // Hexa end - Throttle player waypoint updates
+ 
++    // Hexa start - Parallel player ticks
++    /**
++     * Whether this player's next tick changes nothing but the player itself: no damage, effects, healing, hunger,
++     * digging, riding, fluids, special blocks or items, open containers, packets or events. May run on a worker
++     * thread. Things that can only be found out during the tick are queued there with ParallelPlayers.defer.
++     */
++    public final boolean hexa$canTickQuietly() {
++        if (!this.valid || this.joining || this.isSpectator() || this.getCamera() != this || this.containerMenu != this.inventoryMenu
++            || this.gameMode.hexa$isDigging() || this.sleepCounter > 0 || this.burpDelay > 0 || !this.getCooldowns().hexa$isEmpty()
++            || (this.tickCount + this.getId()) % 20 == 0 || !com.minehx.hexa.ConfigManager.batchTimeStats // statistics can feed scoreboards
++            || this.hexa$waypointDirty && com.minehx.hexa.ConfigManager.locatorBar
++            || !this.getShoulderEntityLeft().isEmpty() || !this.getShoulderEntityRight().isEmpty()) {
++            return false;
++        }
++        if (this.getHealth() != this.lastSentHealth || this.lastSentFood != this.foodData.getFoodLevel() || this.lastFoodSaturationZero
++            || this.getHealth() + this.getAbsorptionAmount() != this.lastRecordedHealthAndAbsorption
++            || this.foodData.getFoodLevel() != this.lastRecordedFoodLevel || this.getAirSupply() != this.lastRecordedAirLevel
++            || this.getArmorValue() != this.lastRecordedArmor || this.totalExperience != this.lastRecordedExperience
++            || this.totalExperience != this.lastSentExp || this.experienceLevel != this.lastRecordedLevel || this.oldLevel != this.experienceLevel
++            || this.maxHealthCache != this.getMaxHealth() || !this.foodData.hexa$isSteady(this) || this.getBukkitEntity().hasClientWorldBorder()) {
++            return false;
++        }
++        final ServerLevel level = this.level();
++        if (this.getY() <= level.getMinY() || level.getWorld().getEnvironment() == org.bukkit.World.Environment.NETHER && this.getY() >= 120.0
++            || level.purpurConfig.playerNetheriteFireResistanceDuration > 0 && level.getGameTime() % 20 == 0
++            || !level.getWorldBorder().isWithinBounds(this.getBoundingBox())) {
++            return false;
++        }
++        if (!this.hexa$isQuiet() || !this.hexa$touchedOnlyInertBlocks()) {
++            return false;
++        }
++        for (int i = 0, size = this.getInventory().getContainerSize(); i < size; i++) {
++            final ItemStack item = this.getInventory().getItem(i);
++            if (!item.isEmpty() && (item.getItem().hexa$ticksInInventory || item.has(DataComponents.MAP_ID))) { // maps, compasses
++                return false;
++            }
++        }
++        return true;
++    }
++    // Hexa end - Parallel player ticks
++
+     public void doTick() {
+         this.hexa$flushWaypoints(); // Hexa - Throttle player waypoint updates
+         try {
+@@ -1396,6 +1442,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+ 
+     @Override
+     public boolean hurtServer(ServerLevel level, DamageSource damageSource, float amount) {
++        if (com.minehx.hexa.ParallelPlayers.defer(this, () -> this.hurtServer(level, damageSource, amount))) return false; // Hexa - Parallel player ticks
+         if (com.minehx.hexa.Sotw.blocksDamage(this, damageSource)) return false; // Hexa - SOTW
+         if (this.isInvulnerableTo(level, damageSource)) {
+             return false;
+@@ -1919,6 +1966,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+     @Override
+     protected void pushEntities() {
+         if (this.level().tickRateManager().runsNormally()) {
++            if (!com.minehx.hexa.ConfigManager.skipEntityPushing && com.minehx.hexa.ParallelPlayers.defer(this, this::pushEntities)) return; // Hexa - Parallel player ticks
+             super.pushEntities();
+         }
+     }
+diff --git a/net/minecraft/server/level/ServerPlayerGameMode.java b/net/minecraft/server/level/ServerPlayerGameMode.java
+index 9b9cdb23a55b82efbeea3ba68b8144c15791dff0..51274008aa264b12711695ecb9f006810fac90bf 100644
+--- a/net/minecraft/server/level/ServerPlayerGameMode.java
++++ b/net/minecraft/server/level/ServerPlayerGameMode.java
+@@ -125,6 +125,12 @@ public class ServerPlayerGameMode {
+         return this.gameModeForPlayer.isCreative();
+     }
+ 
++    // Hexa start - Parallel player ticks
++    public boolean hexa$isDigging() {
++        return this.hasDelayedDestroy || this.isDestroyingBlock;
++    }
++    // Hexa end - Parallel player ticks
++
+     public void tick() {
+         // this.gameTicks = net.minecraft.server.MinecraftServer.currentTick; // CraftBukkit
+         this.gameTicks = (int) this.level.getLagCompensationTick(); // Paper - lag compensate eating
+diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+index c5ce1a7d061f412bf6a3bfe0c7ec35e420a7e45b..1ba9206bb1c7b5e7a9e801bf4c2457402aaab26d 100644
+--- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+@@ -388,6 +388,20 @@ public class ServerGamePacketListenerImpl
+         }
+     }
+ 
++    // Hexa start - Parallel player ticks
++    /** Runs this tick's player body now if it only concerns the player itself. May run on a worker thread. */
++    public final boolean hexa$tickQuietly() {
++        if (this.processedDisconnect || this.waitingForSwitchToConfig || this.waitingForRespawn || this.clientLoadedTimeoutTimer > 0
++            || !this.connection.hexa$canTickPlayerOnWorldThread(this) || !this.player.hexa$canTickQuietly()) {
++            return false;
++        }
++        this.hexa$worldBodyTick = MinecraftServer.currentTick;
++        this.hexa$worldBodyFailure = null;
++        this.hexa$tickPlayerBody();
++        return true;
++    }
++    // Hexa end - Parallel player ticks
++
+     @Override
+     public void tick() {
+         if (this.isDisconnected()) return; // Paper
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index 2381d26e8d51f1e3ef8e773a99a0ac733b016038..de9ec72fd67a30d450c95454ba34a35a3a81ca7e 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -912,7 +912,7 @@ public abstract class Entity implements SyncedDataHolder, DebugValueSource, Name
+         }
+ 
+         if (this instanceof ServerPlayer) this.handlePortal(); // CraftBukkit - Moved up to postTick
+-        if (this.canSpawnSprintParticle()) {
++        if (this.canSpawnSprintParticle() && !com.minehx.hexa.ParallelPlayers.active()) { // Hexa - Parallel player ticks: a no-op on the server that draws from the shared random
+             this.spawnSprintParticle();
+         }
+ 
+@@ -1363,6 +1363,42 @@ public abstract class Entity implements SyncedDataHolder, DebugValueSource, Name
+         return false;
+     }
+ 
++    // Hexa start - Parallel player ticks
++    /** Whether everything this entity touched since its last tick is loaded, dry and has no effect on entities. */
++    protected final boolean hexa$touchedOnlyInertBlocks() {
++        AABB box = this.getBoundingBox();
++        final Vec3 at = this.position();
++        box = box.minmax(this.getBoundingBox().move(this.oldPosition().subtract(at)));
++        for (final Entity.Movement movement : this.movementThisTick) {
++            box = box.minmax(this.getBoundingBox().move(movement.from().subtract(at))).minmax(this.getBoundingBox().move(movement.to().subtract(at)));
++        }
++        if (box.getXsize() > 4.0 || box.getYsize() > 6.0 || box.getZsize() > 4.0) {
++            return false;
++        }
++        // Collision and suffocation checks look a little further than the hitbox.
++        for (int x = Mth.floor(box.minX - 2.0) >> 4, maxX = Mth.floor(box.maxX + 2.0) >> 4; x <= maxX; ++x) {
++            for (int z = Mth.floor(box.minZ - 2.0) >> 4, maxZ = Mth.floor(box.maxZ + 2.0) >> 4; z <= maxZ; ++z) {
++                if (this.level.getChunkIfLoadedImmediately(x, z) == null) {
++                    return false;
++                }
++            }
++        }
++        final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
++        for (int x = Mth.floor(box.minX), maxX = Mth.floor(box.maxX); x <= maxX; ++x) {
++            for (int z = Mth.floor(box.minZ), maxZ = Mth.floor(box.maxZ); z <= maxZ; ++z) {
++                for (int y = Mth.floor(box.minY), maxY = Mth.floor(box.maxY); y <= maxY; ++y) {
++                    final BlockState state = this.level.getBlockStateIfLoaded(pos.set(x, y, z));
++                    if (state == null || !state.hexa$inertInside() || !state.getFluidState().isEmpty()) {
++                        return false;
++                    }
++                }
++            }
++        }
++        final BlockState below = this.level.getBlockStateIfLoaded(this.getOnPosLegacy());
++        return below != null && below.hexa$inertStepOn();
++    }
++    // Hexa end - Parallel player ticks
++
+     protected void hexa$skipBlockEffects() {
+         this.movementThisTick.clear();
+     }
+@@ -5093,11 +5129,14 @@ public abstract class Entity implements SyncedDataHolder, DebugValueSource, Name
+     }
+ 
+     public BlockState getInBlockState() {
+-        if (this.inBlockState == null) {
+-            this.inBlockState = this.level().getBlockState(this.blockPosition());
++        // Hexa start - Parallel player ticks: a neighbour's tick may clear the cached state meanwhile
++        BlockState state = this.inBlockState;
++        if (state == null) {
++            this.inBlockState = state = this.level().getBlockState(this.blockPosition());
+         }
+ 
+-        return this.inBlockState;
++        return state;
++        // Hexa end - Parallel player ticks
+     }
+ 
+     public ChunkPos chunkPosition() {
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index 237154a21a0a471c903a8a5856f116c59c3f4eb5..b4a1e7a18493d07663ef78bbad07c007ea6474d0 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -1380,6 +1380,8 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+ 
+     private void refreshDirtyAttributes() {
+         Set<AttributeInstance> attributesToUpdate = this.getAttributes().getAttributesToUpdate();
++        if (attributesToUpdate.isEmpty()) return; // Hexa - Parallel player ticks
++        if (this instanceof ServerPlayer player && com.minehx.hexa.ParallelPlayers.defer(player, this::refreshDirtyAttributes)) return; // Hexa - Parallel player ticks
+ 
+         for (AttributeInstance attributeInstance : attributesToUpdate) {
+             this.onAttributeUpdated(attributeInstance.getAttribute());
+@@ -3604,7 +3606,52 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+     public void onAttack() {
+     }
+ 
++    // Hexa start - Parallel player ticks
++    /** The checks of {@code ServerPlayer.hexa$canTickQuietly} that need this class. */
++    protected final boolean hexa$isQuiet() {
++        if (!this.isAlive() || this.isRemoved() || this.firstTick || this.hurtTime > 0 || this.isOnFire() || this.isFreezing() || this.isInPowderSnow
++            || this.isInLiquid() || this.isPassenger() || this.isVehicle() || this.isSleeping() || this.isUsingItem() || this.isFallFlying()
++            || this.isSwimming() || this.portalProcess != null || this.autoSpinAttackTicks > 0 || this.getArrowCount() > 0 || this.getStingerCount() > 0
++            || this.getAirSupply() != this.getMaxAirSupply() || !this.activeEffects.isEmpty() || this.combatTracker.takingDamage && this.tickCount % 20 == 0
++            || !this.hexa$canSkipIdleTravel(new Vec3(this.xxa, this.yya, this.zza))) {
++            return false;
++        }
++        for (final EquipmentSlot slot : EquipmentSlot.VALUES) {
++            final ItemStack item = this.getItemBySlot(slot);
++            if (item.isEmpty()) {
++                continue;
++            }
++            if (item.is(net.minecraft.world.item.Items.TURTLE_HELMET)) {
++                return false;
++            }
++            for (final Holder<net.minecraft.world.item.enchantment.Enchantment> enchantment : item.getEnchantments().keySet()) {
++                final net.minecraft.core.component.DataComponentMap effects = enchantment.value().effects();
++                if (effects.has(net.minecraft.world.item.enchantment.EnchantmentEffectComponents.TICK)
++                    || effects.has(net.minecraft.world.item.enchantment.EnchantmentEffectComponents.LOCATION_CHANGED)) {
++                    return false;
++                }
++            }
++        }
++        return true;
++    }
++
++    private boolean hexa$equipmentChanged() {
++        for (final EquipmentSlot slot : EquipmentSlot.VALUES) {
++            if (this.equipmentHasChanged(this.lastEquipmentItems.get(slot), this.getItemBySlot(slot))) {
++                return true;
++            }
++        }
++        return false;
++    }
++    // Hexa end - Parallel player ticks
++
+     public void detectEquipmentUpdates() {
++        // Hexa start - Parallel player ticks
++        if (this instanceof ServerPlayer player && com.minehx.hexa.ParallelPlayers.active()) {
++            if (this.hexa$equipmentChanged()) com.minehx.hexa.ParallelPlayers.defer(player, this::detectEquipmentUpdates);
++            return;
++        }
++        // Hexa end - Parallel player ticks
+         Map<EquipmentSlot, ItemStack> map = this.collectEquipmentChanges();
+         if (map != null) {
+             this.handleHandSwap(map);
+@@ -3826,7 +3873,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         }
+ 
+         final boolean hexaIdle = this.hexa$idleTick(); // Hexa - Idle player fast path
+-        if (hexaIdle) this.hexa$skipBlockEffects(); else // Hexa - Idle player fast path
++        if (hexaIdle || this instanceof ServerPlayer && com.minehx.hexa.ParallelPlayers.active()) this.hexa$skipBlockEffects(); else // Hexa - Idle player fast path // Hexa - Parallel player ticks: these players only touched inert blocks
+         if (!this.level().isClientSide() || this.isLocalInstanceAuthoritative()) {
+             this.applyEffectsFromBlocks();
+         }
+diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
+index 35674b1b49472eb3c3e155b4a87df0248dbadcd3..14f0fd3ba3a158bb23a8a64517e80ee7e2ff2732 100644
+--- a/net/minecraft/world/entity/player/Player.java
++++ b/net/minecraft/world/entity/player/Player.java
+@@ -421,6 +421,7 @@ public abstract class Player extends Avatar implements ContainerUser {
+                 pose = Pose.SWIMMING;
+             }
+ 
++            if (pose != this.getPose() && this instanceof net.minecraft.server.level.ServerPlayer player && com.minehx.hexa.ParallelPlayers.defer(player, this::updatePlayerPose)) return; // Hexa - Parallel player ticks
+             this.setPose(pose);
+         }
+     }
+@@ -556,6 +557,18 @@ public abstract class Player extends Avatar implements ContainerUser {
+             List<Entity> entities = com.minehx.hexa.ConfigManager.playerTouchIndex
+                 ? this.level().getEntities(this, aabb, HEXA_TOUCH_CANDIDATE)
+                 : this.level().getEntities(this, aabb);
++            // Hexa start - Parallel player ticks
++            if (!entities.isEmpty() && !(this instanceof net.minecraft.server.level.ServerPlayer player && com.minehx.hexa.ParallelPlayers.defer(player, () -> this.hexa$touchAll(entities)))) {
++                this.hexa$touchAll(entities);
++            }
++        }
++
++        this.handleShoulderEntities();
++    }
++
++    private void hexa$touchAll(final List<Entity> entities) {
++        {
++            // Hexa end - Parallel player ticks
+             List<Entity> list = Lists.newArrayList();
+ 
+             for (Entity entity : entities) {
+@@ -570,8 +583,6 @@ public abstract class Player extends Avatar implements ContainerUser {
+                 this.touch(Util.getRandom(list, this.random));
+             }
+         }
+-
+-        this.handleShoulderEntities();
+     }
+ 
+     protected void tickRegeneration() {
+diff --git a/net/minecraft/world/food/FoodData.java b/net/minecraft/world/food/FoodData.java
+index 5fa21ff6624df90925a6850f9f9f092396ed8b83..26291fdb6b63ea01eee87857442b1d4dff6a3801 100644
+--- a/net/minecraft/world/food/FoodData.java
++++ b/net/minecraft/world/food/FoodData.java
+@@ -46,6 +46,16 @@ public class FoodData {
+     }
+     // CraftBukkit end
+ 
++    // Hexa start - Parallel player ticks
++    /** Whether {@link #tick} neither changes health or food nor fires an event. */
++    public boolean hexa$isSteady(final ServerPlayer player) {
++        return this.exhaustionLevel <= 4.0F && this.foodLevel > 0 && this.saturationLevel > 0.0F
++            && (!player.isHurt() || player.level().getDifficulty() != Difficulty.PEACEFUL
++                && (this.foodLevel < 18 || this.tickTimer + 1 < Math.min(this.saturatedRegenRate, this.unsaturatedRegenRate))) // no healing due yet
++            && (player.level().getDifficulty() != Difficulty.PEACEFUL || !this.needsFood());
++    }
++    // Hexa end - Parallel player ticks
++
+     public void tick(ServerPlayer player) {
+         ServerLevel serverLevel = player.level();
+         Difficulty difficulty = serverLevel.getDifficulty();
+diff --git a/net/minecraft/world/inventory/AbstractContainerMenu.java b/net/minecraft/world/inventory/AbstractContainerMenu.java
+index 3c552a5bb64876031f034f134fb0734f25250dc1..d59f399fd98c981c9e1a434481267ae772bae305 100644
+--- a/net/minecraft/world/inventory/AbstractContainerMenu.java
++++ b/net/minecraft/world/inventory/AbstractContainerMenu.java
+@@ -256,6 +256,22 @@ public abstract class AbstractContainerMenu {
+         return list;
+     }
+ 
++    // Hexa start - Parallel player ticks
++    /** Whether {@link #broadcastChanges()} would do anything. */
++    public final boolean hexa$hasChanges() {
++        if (!this.dataSlots.isEmpty() || !this.suppressRemoteUpdates && !this.remoteCarried.matches(this.getCarried())) {
++            return true;
++        }
++        for (int i = 0; i < this.slots.size(); i++) {
++            final ItemStack item = this.slots.get(i).getItem();
++            if (!ItemStack.matches(this.lastSlots.get(i), item) || !this.suppressRemoteUpdates && !this.remoteSlots.get(i).matches(item)) {
++                return true;
++            }
++        }
++        return false;
++    }
++    // Hexa end - Parallel player ticks
++
+     public void broadcastChanges() {
+         for (int i = 0; i < this.slots.size(); i++) {
+             ItemStack item = this.slots.get(i).getItem();
+diff --git a/net/minecraft/world/item/Item.java b/net/minecraft/world/item/Item.java
+index a97923a94eb8a63b9a2ece6d46b8b19dd4cfb866..5cc8351eb9d9a45d0e9987035f3dd5d66490055b 100644
+--- a/net/minecraft/world/item/Item.java
++++ b/net/minecraft/world/item/Item.java
+@@ -278,6 +278,23 @@ public class Item implements FeatureElement, ItemLike {
+         return this.craftingRemainingItem == null ? ItemStack.EMPTY : new ItemStack(this.craftingRemainingItem);
+     }
+ 
++    // Hexa start - Parallel player ticks
++    private static final ClassValue<Boolean> HEXA_TICKS_IN_INVENTORY = new ClassValue<>() {
++        @Override
++        protected Boolean computeValue(Class<?> type) {
++            for (; type != null && type != Item.class; type = type.getSuperclass()) {
++                try {
++                    type.getDeclaredMethod("inventoryTick", ItemStack.class, ServerLevel.class, Entity.class, EquipmentSlot.class);
++                    return true;
++                } catch (final NoSuchMethodException ignored) {
++                }
++            }
++            return false;
++        }
++    };
++    public final boolean hexa$ticksInInventory = HEXA_TICKS_IN_INVENTORY.get(this.getClass());
++    // Hexa end - Parallel player ticks
++
+     public void inventoryTick(ItemStack stack, ServerLevel level, Entity entity, @Nullable EquipmentSlot slot) {
+     }
+ 
+diff --git a/net/minecraft/world/item/ItemCooldowns.java b/net/minecraft/world/item/ItemCooldowns.java
+index 183b85bd0444032b247457a0fbedeb78c91285ea..e90c308c4fe4513b1f2bc72bef3e4f98cb32dbaa 100644
+--- a/net/minecraft/world/item/ItemCooldowns.java
++++ b/net/minecraft/world/item/ItemCooldowns.java
+@@ -30,6 +30,12 @@ public class ItemCooldowns {
+         }
+     }
+ 
++    // Hexa start - Parallel player ticks
++    public boolean hexa$isEmpty() {
++        return this.cooldowns.isEmpty();
++    }
++    // Hexa end - Parallel player ticks
++
+     public void tick() {
+         this.tickCount++;
+         if (!this.cooldowns.isEmpty()) {

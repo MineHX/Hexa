@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 08:08:05 -0600
+Subject: [PATCH] Stagger spawning chunk collection
+
+collectSpawningChunks ran the per-player spawn range check for every ticking
+chunk every tick, only for the staggered spawn turn to discard most of them.
+Apply the stagger first (outside thunderstorms, which need every chunk) and
+credit visited chunks with the skipped ticks of inhabited time, so regional
+difficulty grows at the vanilla rate.
+
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index c2b6d16d8c0a93c928503523844344918b5b38be..95765d0ff737b324b5a4d82e26e43be8263f621c 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -745,6 +745,12 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+     }
+     // Paper end - optimise chunk tick iteration
+ 
++    // Hexa start - Stagger spawning chunk collection
++    // When set, collectSpawningChunks only returned chunks whose staggered spawn turn is this tick; each of them
++    // stands in for `hexa$collectStride` ticks of inhabited time.
++    public int hexa$collectStride = 1;
++    // Hexa end - Stagger spawning chunk collection
++
+     void collectSpawningChunks(List<LevelChunk> output) {
+         // Paper start - optimise chunk tick iteration
+         final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.level.chunk.LevelChunk> tickingChunks = ((ca.spottedleaf.moonrise.patches.chunk_tick_iteration.ChunkTickServerLevel)this.level).moonrise$getPlayerTickingChunks();
+@@ -752,9 +758,26 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         final LevelChunk[] raw = tickingChunks.getRawDataUnchecked();
+         final int size = tickingChunks.size();
+ 
++        // Hexa start - Stagger spawning chunk collection
++        // Apply the staggered spawn turn before the per-player range check, which otherwise runs for every ticking
++        // chunk every tick. Thunder needs every chunk, so storms use the full pass.
++        final int stride = com.minehx.hexa.ConfigManager.spawnChunkInterval;
++        final boolean stagger = stride > 1 && !this.level.isThundering();
++        final int time = (int) this.level.getGameTime();
++        this.hexa$collectStride = stagger ? stride : 1;
++        // Hexa end - Stagger spawning chunk collection
++
+         Objects.checkFromToIndex(0, size, raw.length);
+         for (int i = 0; i < size; ++i) {
+             final LevelChunk levelChunk = raw[i];
++            // Hexa start - Stagger spawning chunk collection
++            if (stagger) {
++                final ChunkPos cp = levelChunk.getPos();
++                if (Math.floorMod(cp.x * 3 + cp.z * 7 + time, stride) != 0) {
++                    continue;
++                }
++            }
++            // Hexa end - Stagger spawning chunk collection
+ 
+             if (!this.isChunkNearPlayer((ChunkMap)(Object)this, levelChunk.getPos(), levelChunk)) {
+                 continue;
+diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
+index 90483d104f0d360be40607a8fc6287d0ddc018a3..05a47e8fb4f1a335bf33905bcc0fd9347ff62c90 100644
+--- a/net/minecraft/server/level/ServerChunkCache.java
++++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -611,7 +611,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+ 
+     private void tickSpawningChunk(LevelChunk chunk, long timeInhabited, List<MobCategory> spawnCategories, NaturalSpawner.SpawnState spawnState) {
+         ChunkPos pos = chunk.getPos();
+-        chunk.incrementInhabitedTime(timeInhabited);
++        chunk.incrementInhabitedTime(timeInhabited * this.chunkMap.hexa$collectStride); // Hexa - Stagger spawning chunk collection
+         if (true) { // Paper - rewrite chunk system
+             this.level.tickThunder(chunk);
+         }

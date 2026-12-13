@@ -1,0 +1,162 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 13:37:27 -0600
+Subject: [PATCH] Parallel entity tracker scan
+
+
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index 79cb1ccded0b9d0b134dab924b91bb5dcc1ad57a..50e736d3a57c433a9f3ed831f6841f97279c8b16 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1071,12 +1071,14 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+ 
+         final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.entity.Entity> trackerEntities = entityLookup.trackerEntities;
+         final Entity[] trackerEntitiesRaw = trackerEntities.getRawDataUnchecked();
++        final boolean hexaParallel = this.hexa$parallelScan(trackerEntitiesRaw, trackerEntities.size()); // Hexa - Parallel entity tracker scan
+         for (int i = 0, len = trackerEntities.size(); i < len; ++i) {
+             final Entity entity = trackerEntitiesRaw[i];
+             final ChunkMap.TrackedEntity tracker = ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity)entity).moonrise$getTrackedEntity();
+             if (tracker == null) {
+                 continue;
+             }
++            if (!hexaParallel || tracker.hexa$needsTick) // Hexa - Parallel entity tracker scan
+             ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity)tracker).moonrise$tick(((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity)entity).moonrise$getChunkData().nearbyPlayers);
+             if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity)tracker).moonrise$hasPlayers()
+                 || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity)entity).moonrise$getChunkStatus().isOrAfter(FullChunkStatus.ENTITY_TICKING)) {
+@@ -1086,6 +1088,74 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+     }
+     // Paper end - optimise entity tracker
+ 
++    // Hexa start - Parallel entity tracker scan
++    // Checking every tracked entity against every nearby player is the bulk of the tracker, and almost every pair is
++    // unchanged from the last tick. Worker threads run that read-only check while the main thread waits (nothing else
++    // mutates entities or players meanwhile); only trackers with an actual add/remove run the normal update on the
++    // main thread, so events, visibility API checks and packets stay single-threaded.
++    private static java.util.concurrent.ExecutorService hexaTrackerPool;
++    private static int hexaTrackerPoolSize;
++
++    private boolean hexa$parallelScan(final Entity[] entities, final int len) {
++        final int threads = com.minehx.hexa.ConfigManager.trackerThreads;
++        if (threads <= 1 || len < 128 || !com.minehx.hexa.ConfigManager.cheapEntityChecks) {
++            return false;
++        }
++        if (hexaTrackerPool == null || hexaTrackerPoolSize != threads) {
++            if (hexaTrackerPool != null) {
++                hexaTrackerPool.shutdown();
++            }
++            final java.util.concurrent.atomic.AtomicInteger id = new java.util.concurrent.atomic.AtomicInteger();
++            hexaTrackerPool = java.util.concurrent.Executors.newFixedThreadPool(threads - 1, r -> {
++                final Thread thread = new Thread(r, "Hexa Tracker Worker #" + id.incrementAndGet());
++                thread.setDaemon(true);
++                thread.setPriority(Thread.NORM_PRIORITY + 1);
++                return thread;
++            });
++            hexaTrackerPoolSize = threads;
++        }
++        final int slices = threads * 4;
++        final java.util.concurrent.atomic.AtomicInteger next = new java.util.concurrent.atomic.AtomicInteger();
++        final Runnable work = () -> {
++            int slice;
++            while ((slice = next.getAndIncrement()) < slices) {
++                final int to = (int) ((long) (slice + 1) * len / slices);
++                for (int i = (int) ((long) slice * len / slices); i < to; ++i) {
++                    final Entity entity = entities[i];
++                    final ChunkMap.TrackedEntity tracker = ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity)entity).moonrise$getTrackedEntity();
++                    if (tracker != null) {
++                        try {
++                            tracker.hexa$needsTick = tracker.hexa$scan(((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity)entity).moonrise$getChunkData().nearbyPlayers);
++                        } catch (final Throwable throwable) {
++                            tracker.hexa$needsTick = true; // fall back to the normal update
++                        }
++                    }
++                }
++            }
++        };
++        final java.util.concurrent.Future<?>[] futures = new java.util.concurrent.Future<?>[threads - 1];
++        for (int i = 0; i < futures.length; ++i) {
++            futures[i] = hexaTrackerPool.submit(work);
++        }
++        work.run();
++        for (final java.util.concurrent.Future<?> future : futures) {
++            try {
++                future.get();
++            } catch (final Exception exception) {
++                // Pending slices were finished by the main thread above; a failure only means the full update runs.
++                for (int i = 0; i < len; ++i) {
++                    final ChunkMap.TrackedEntity tracker = ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity)entities[i]).moonrise$getTrackedEntity();
++                    if (tracker != null) {
++                        tracker.hexa$needsTick = true;
++                    }
++                }
++                return true;
++            }
++        }
++        return true;
++    }
++    // Hexa end - Parallel entity tracker scan
++
+     protected void tick() {
+         // Paper start - optimise entity tracker
+         if (true) {
+@@ -1300,6 +1370,61 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         }
+         // Hexa end - Tracker seen bits
+ 
++        // Hexa start - Parallel entity tracker scan
++        boolean hexa$needsTick;
++
++        // Read-only: whether moonrise$tick would change anything. Runs on tracker workers while the main thread waits.
++        boolean hexa$scan(final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk chunk) {
++            if (chunk == null) {
++                return true;
++            }
++            final ca.spottedleaf.moonrise.common.list.ReferenceList<ServerPlayer> players = chunk.getPlayers(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.VIEW_DISTANCE);
++            if (players == null || this.lastChunkUpdate != chunk.getUpdateCount() || this.lastTrackedChunk != chunk) {
++                return true;
++            }
++            final int hexaInterval = com.minehx.hexa.ConfigManager.trackerUpdateInterval;
++            final double mdx = this.entity.getX() - this.hexa$lastFullX;
++            final double mdz = this.entity.getZ() - this.hexa$lastFullZ;
++            if (hexaInterval > 1 && mdx * mdx + mdz * mdz < 4.0 && (net.minecraft.server.MinecraftServer.currentTick + this.entity.getId()) % hexaInterval != 0) {
++                return false; // throttled: moonrise$tick would return early as well
++            }
++            final ServerPlayer[] playersRaw = players.getRawDataUnchecked();
++            for (int i = 0, len = players.size(); i < len; ++i) {
++                if (this.hexa$pairChanges(playersRaw[i])) {
++                    return true;
++                }
++            }
++            // Same bookkeeping as a full pass that changed nothing.
++            this.hexa$lastFullX = this.entity.getX();
++            this.hexa$lastFullZ = this.entity.getZ();
++            return false;
++        }
++
++        // Mirrors updatePlayer without side effects: true if it would add or remove the pair.
++        private boolean hexa$pairChanges(final ServerPlayer player) {
++            if (this.entity.hexaIsVirtual() && !this.entity.hexaVirtualViewers.contains(player.getUUID())) {
++                return false;
++            }
++            if (player == this.entity) {
++                return false;
++            }
++            final double dx = player.getX() - this.entity.getX();
++            final double dz = player.getZ() - this.entity.getZ();
++            final double d = Math.min(this.getEffectiveRange(), ChunkMap.this.getPlayerViewDistance(player) * 16);
++            boolean flag = dx * dx + dz * dz <= d * d;
++            if (flag && level.paperConfig().entities.trackingRangeY.enabled) {
++                final double rangeY = level.paperConfig().entities.trackingRangeY.get(this.entity, -1);
++                if (rangeY != -1) {
++                    final double dy = player.getY() - this.entity.getY();
++                    flag = dy * dy <= rangeY * rangeY;
++                }
++            }
++            flag = flag && this.entity.broadcastToPlayer(player) && ChunkMap.this.isChunkTracked(player, this.entity.chunkPosition().x, this.entity.chunkPosition().z);
++            final boolean seen = this.hexa$maybeSeen(player) && this.seenBy.contains(player.connection);
++            return flag != seen;
++        }
++        // Hexa end - Parallel entity tracker scan
++
+         // Paper start - optimise entity tracker
+         private long lastChunkUpdate = -1L;
+         private ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk lastTrackedChunk;

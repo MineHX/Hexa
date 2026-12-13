@@ -1,0 +1,225 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sat, 12 Dec 2026 04:54:34 -0600
+Subject: [PATCH] Longer rests
+
+A tick on which the tracker rests only sends the velocity of players that were hit, instead of running the whole
+tracker. Viewers of sleeping entities are looked at every other turn. Minecarts at rest on a rail sleep for the whole
+second and are woken by changes to the rail. Worlds without players and loaded chunks only advance time, weather and
+border on three of four ticks. Random ticks come in batches of 40 ticks.
+
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index faae27d5347eb075f5f32715089ce30ae99668e4..61e38ffae2b568d17c1fd5812bdc962bf9d15e44 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1330,17 +1330,22 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+     private boolean hexa$restTracker() {
+         final int now = net.minecraft.server.MinecraftServer.currentTick;
+         final int elapsed = now - this.hexa$lastPass;
+-        if ((now & 1) != 0 && elapsed == 1 && com.minehx.hexa.Turns.canRest() && !com.minehx.hexa.api.hub.HexaHub.isEnabled()) {
+-            boolean rest = true;
++        if ((now & 1) != 0 && elapsed == 1 && com.minehx.hexa.Turns.canRest()) {
++            // Hexa start - Longer rests: knockback and launches have to reach the player right away, but nothing else does
++            boolean sent = false;
+             for (final ServerPlayer player : this.level.players()) {
+-                if (player.hurtMarked) { // knockback and launches have to reach the player right away
+-                    rest = false;
+-                    break;
++                final TrackedEntity tracker = player.hurtMarked ? player.moonrise$getTrackedEntity() : null;
++                if (tracker != null) {
++                    tracker.serverEntity.hexa$sendVelocity();
++                    sent = true;
+                 }
+             }
+-            if (rest) {
+-                return true;
++            if (sent) {
++                this.hexa$frames.seal(this.level);
++                this.hexa$farFrames.seal(this.level);
+             }
++            return true;
++            // Hexa end - Longer rests
+         }
+         this.hexa$lastPass = now;
+         this.hexa$passTicks = elapsed == 2 ? 2 : 1;
+@@ -1348,9 +1353,19 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+     }
+     // Hexa end - Rest ticks
+ 
++    private boolean hexa$hubUsed; // Hexa - Hub mode
++
+     private void newTrackerTick() {
++        // Hexa start - Hub mode: once more after the last area is gone, so that nobody stays in a hub
++        final boolean hexaHub = com.minehx.hexa.api.hub.HexaHub.isInUse();
++        if (hexaHub) {
++            this.hexa$refreshHub();
++        } else if (this.hexa$hubUsed) {
++            for (final ServerPlayer player : this.level.players()) player.hexa$inHub = false;
++        }
++        this.hexa$hubUsed = hexaHub;
++        // Hexa end - Hub mode
+         if (this.hexa$restTracker()) return; // Hexa - Rest ticks
+-        if (com.minehx.hexa.api.hub.HexaHub.isEnabled()) this.hexa$refreshHub(); // Hexa - Hub mode
+         final ca.spottedleaf.moonrise.patches.chunk_system.level.entity.server.ServerEntityLookup entityLookup = (ca.spottedleaf.moonrise.patches.chunk_system.level.entity.server.ServerEntityLookup)((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getEntityLookup();;
+ 
+         final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.entity.Entity> trackerEntities = entityLookup.trackerEntities;
+@@ -1363,11 +1378,17 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             && (hexaNow + 3) % com.minehx.hexa.ConfigManager.trackerChangeInterval >= this.hexa$passTicks
+             && (hexaNow + 3) % com.minehx.hexa.ConfigManager.trackerUpdateInterval >= this.hexa$passTicks;
+         // Hexa end - Rest player ticks
++        // Hexa start - Longer rests: look at the viewers of sleeping entities every other turn
++        this.hexa$skipSleepers = !hexaSend && com.minehx.hexa.Turns.entitiesTogether()
++            && com.minehx.hexa.ConfigManager.trackerChangeInterval == com.minehx.hexa.ConfigManager.trackerUpdateInterval
++            && ((hexaNow + 3) / com.minehx.hexa.ConfigManager.trackerUpdateInterval & 1) == 0;
++        final boolean hexaSkip = hexaSend || this.hexa$skipSleepers;
++        // Hexa end - Longer rests
+         final boolean hexaParallel = !hexaSend && this.hexa$parallelScan(trackerEntitiesRaw, trackerEntities.size()); // Hexa - Parallel entity tracker scan
+         final boolean hexaShared = this.hexa$prepareShared(); // Hexa - Shared broadcast frames
+         for (int i = 0, len = trackerEntities.size(); i < len; ++i) {
+             final Entity entity = trackerEntitiesRaw[i];
+-            if (hexaSend && entity.hexa$sleepUntil >= hexaNow) continue; // Hexa - Rest player ticks
++            if (hexaSkip && entity.hexa$sleepUntil >= hexaNow) continue; // Hexa - Rest player ticks
+             final ChunkMap.TrackedEntity tracker = ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity)entity).moonrise$getTrackedEntity();
+             if (tracker == null) {
+                 continue;
+@@ -1608,9 +1629,12 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+     private static com.minehx.hexa.TickBatch hexa$trackerBatch; // Hexa - Join completed tick slices
+ 
+     // Hexa start - Inline small tracker scans
++    private boolean hexa$skipSleepers; // Hexa - Longer rests
++
+     private void hexa$scanRange(final Entity[] entities, final int from, final int to) {
+         for (int i = from; i < to; ++i) {
+             final Entity entity = entities[i];
++            if (this.hexa$skipSleepers && entity.hexa$sleepUntil >= net.minecraft.server.MinecraftServer.currentTick) continue; // Hexa - Longer rests
+             final TrackedEntity tracker = entity.moonrise$getTrackedEntity();
+             if (tracker != null) {
+                 try {
+diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
+index 8ad4a3e9088f9a50a14c6a0f0ae5902fa8ce7785..b8d6e38f77eefd414e2df5b729184a282190f8f3 100644
+--- a/net/minecraft/server/level/ServerEntity.java
++++ b/net/minecraft/server/level/ServerEntity.java
+@@ -277,6 +277,10 @@ public class ServerEntity {
+         }
+ 
+         this.tickCount += ticks;
++        this.hexa$sendVelocity(); // Hexa - Longer rests
++    }
++
++    void hexa$sendVelocity() { // Hexa - Longer rests
+         if (this.entity.hurtMarked) {
+             // CraftBukkit start - Create PlayerVelocity event
+             boolean cancelled = false;
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 051e9d31781f9c8d79ffea78768c35a6a86406cc..84b9e21f1e3e836470070ec014bb3b08db1be94e 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -772,6 +772,18 @@ public class ServerLevel extends Level implements ServerEntityGetter, WorldGenLe
+     }
+ 
+     public void tick(BooleanSupplier hasTimeLeft) {
++        // Hexa start - Longer rests
++        // A world without players and loaded chunks only has its time and border to tick; look at the rest every 4th tick.
++        if ((MinecraftServer.currentTick & 3) != 0 && com.minehx.hexa.ConfigManager.restTicks && this.players.isEmpty() && this.blockEvents.isEmpty()
++            && this.moonrise$getChunkTaskScheduler().chunkHolderManager.size() == 0) {
++            if (this.tickRateManager().runsNormally()) {
++                this.getWorldBorder().tick();
++                this.advanceWeatherCycle();
++                this.tickTime();
++            }
++            return;
++        }
++        // Hexa end - Longer rests
+         ProfilerFiller profilerFiller = Profiler.get();
+         this.handlingTick = true;
+         TickRateManager tickRateManager = this.tickRateManager();
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index 554aa7068fe5454dcf8e273154578c9fe5d45c30..0b230ab6df176757afdf373dac1849589e12b730 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -730,7 +730,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+         // CraftBukkit end
+         // Hexa start - Group turns: much of a player's tick runs on multiples of 10 and 20 of this counter
+         if (com.minehx.hexa.ConfigManager.groupTurns) {
+-            this.tickCount += Math.floorMod(net.minecraft.server.MinecraftServer.currentTick + com.minehx.hexa.Turns.player(this.getId()) - this.tickCount, 20);
++            this.tickCount += Math.floorMod(net.minecraft.server.MinecraftServer.currentTick + com.minehx.hexa.Turns.player(this.getId()) - this.tickCount, 40);
+         }
+         // Hexa end - Group turns
+         this.connection.tickClientLoadTimeout();
+@@ -969,7 +969,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+     private net.minecraft.world.entity.Pose hexa$lightPose;
+ 
+     private boolean hexa$inLightWindow() {
+-        // Full ticks stay on multiples of the interval, which divides 20: much of the full tick runs on every 10th or 20th tick.
++        // Full ticks stay on multiples of the interval, which divides 40: much of the full tick runs on every 10th or 20th tick.
+         return this.hexa$light && this.containerMenu == this.inventoryMenu && this.getCamera() == this
+             && this.tickCount % (this.hexa$stillFor >= 20 ? com.minehx.hexa.ConfigManager.lightTicksIdle : com.minehx.hexa.ConfigManager.lightTicksMoving) != 0;
+     }
+diff --git a/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java b/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
+index 436ece67e5b9005c14484699c72315f68d9b661c..d41042ba5ee308ed03fef2df54ae79ddbbeb3608 100644
+--- a/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
++++ b/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
+@@ -288,7 +288,7 @@ public abstract class AbstractMinecart extends VehicleEntity {
+     // Hexa start - Resting minecarts
+     // A cart standing on a rail is projected onto the track, moved by nothing and checked for blocks and water every tick.
+     // Once a tick changed nothing, the next ones would not either: skip them until something moves or hits the cart, the rail
+-    // changes, or a second has passed. Others bumping into the cart change its motion, so they end the rest as well.
++    // changes, or four seconds have passed. Others bumping into the cart change its motion, so they end the rest as well.
+     private int hexa$restTicks;
+     private double hexa$restX, hexa$restY, hexa$restZ;
+     private float hexa$restYaw;
+@@ -306,10 +306,10 @@ public abstract class AbstractMinecart extends VehicleEntity {
+             && this.getHurtTime() <= 0 && this.getDamage() <= 0.0F) {
+             final BlockPos at = this.blockPosition();
+             if (this.level().getBlockState(at) == this.hexa$restAt && this.level().getBlockState(at.below()) == this.hexa$restBelow) {
+-                // Hexa start - Sleeping entities: look at the rail every fourth tick
++                // Hexa start - Sleeping entities: look at the ground every eighth tick; changes of a rail wake the cart
+                 if (com.minehx.hexa.ConfigManager.sleepingEntities && (this.getClass() == Minecart.class || this.getClass() == MinecartChest.class)
+                     && (this.moonrise$getTrackedEntity() == null || this.moonrise$getTrackedEntity().hexa$isUpToDate())) {
+-                    final int ticks = Math.min(3 - Math.floorMod(net.minecraft.server.MinecraftServer.currentTick + com.minehx.hexa.Turns.entity(this.getId()), 4), this.hexa$restTicks); // Hexa - Group turns
++                    final int ticks = this.onRails ? this.hexa$restTicks : Math.min(7 - Math.floorMod(net.minecraft.server.MinecraftServer.currentTick + com.minehx.hexa.Turns.entity(this.getId()), 8), this.hexa$restTicks); // Hexa - Group turns
+                     this.hexa$sleepUntil = net.minecraft.server.MinecraftServer.currentTick + ticks;
+                     this.hexa$restTicks -= ticks;
+                 }
+@@ -321,6 +321,16 @@ public abstract class AbstractMinecart extends VehicleEntity {
+         return false;
+     }
+ 
++    /** Called when a rail is placed, removed or changes its state. */
++    public static void hexa$railChanged(final Level level, final BlockPos pos) { // Hexa - Longer rests
++        if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(level, pos)) {
++            return;
++        }
++        for (final AbstractMinecart cart : level.getEntitiesOfClass(AbstractMinecart.class, new net.minecraft.world.phys.AABB(pos).inflate(1.5))) {
++            cart.hexa$wake();
++        }
++    }
++
+     private void hexa$planRest(final double x, final double y, final double z, final float yaw, final Vec3 motion) {
+         if (!com.minehx.hexa.ConfigManager.restingMinecarts || this.isNewBehavior || this instanceof MinecartFurnace || !this.onRails && !this.onGround()
+             || Math.abs(this.getX() - x) > 1.0E-4 || Math.abs(this.getY() - y) > 1.0E-4 || Math.abs(this.getZ() - z) > 1.0E-4 || this.getYRot() != yaw
+@@ -341,7 +351,7 @@ public abstract class AbstractMinecart extends VehicleEntity {
+         this.hexa$restYaw = yaw;
+         if (motion.x != 0.0 || motion.z != 0.0) this.setDeltaMovement(0.0, motion.y, 0.0); // drag never quite gets it to zero
+         this.hexa$restMotion = this.getDeltaMovement();
+-        this.hexa$restTicks = 19 - Math.floorMod(net.minecraft.server.MinecraftServer.currentTick + com.minehx.hexa.Turns.entity(this.getId()), 20); // Hexa - Group turns
++        this.hexa$restTicks = 79 - Math.floorMod(net.minecraft.server.MinecraftServer.currentTick + com.minehx.hexa.Turns.entity(this.getId()), 80); // Hexa - Group turns
+     }
+     // Hexa end - Resting minecarts
+ 
+diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
+index a6c9fca370682aac2151d4632a57476d41d44c90..3a194afdc2496a629f92c980023fb8c41d79e7fa 100644
+--- a/net/minecraft/world/level/chunk/LevelChunk.java
++++ b/net/minecraft/world/level/chunk/LevelChunk.java
+@@ -396,6 +396,11 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+                 return null;
+             } else {
+                 Block block = state.getBlock();
++                // Hexa start - Longer rests: carts sleeping on a rail don't look at it themselves
++                if ((block instanceof BaseRailBlock || blockState.getBlock() instanceof BaseRailBlock) && this.level instanceof ServerLevel && com.minehx.hexa.ConfigManager.sleepingEntities) {
++                    net.minecraft.world.entity.vehicle.minecart.AbstractMinecart.hexa$railChanged(this.level, pos);
++                }
++                // Hexa end - Longer rests
+                 this.heightmaps.get(Heightmap.Types.MOTION_BLOCKING).update(i, y, i2, state);
+                 this.heightmaps.get(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES).update(i, y, i2, state);
+                 this.heightmaps.get(Heightmap.Types.OCEAN_FLOOR).update(i, y, i2, state);

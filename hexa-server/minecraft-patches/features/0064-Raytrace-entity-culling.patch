@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 16:00:02 -0600
+Subject: [PATCH] Raytrace entity culling
+
+
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index f2f1439e77d1f283f9a62c6ad3b7c722c6f6c09d..ea1c7512f1388c9f73d3e14d21465c31ff2a78e5 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1703,7 +1703,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                     flag = dy * dy <= rangeY * rangeY;
+                 }
+             }
+-            flag = flag && this.entity.broadcastToPlayer(player) && ChunkMap.this.isChunkTracked(player, this.entity.chunkPosition().x, this.entity.chunkPosition().z) && !hexa$hubHides(player, this.entity); // Hexa - Hub mode
++            flag = flag && this.entity.broadcastToPlayer(player) && ChunkMap.this.isChunkTracked(player, this.entity.chunkPosition().x, this.entity.chunkPosition().z) && !hexa$hubHides(player, this.entity) && !com.minehx.hexa.EntityCulling.isCulled(player, this.entity); // Hexa - Hub mode, Entity culling
+             final boolean seen = this.hexa$maybeSeen(player) && this.seenBy.contains(player.connection);
+             return flag != seen;
+         }
+@@ -1939,7 +1939,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                         flag = vec3_dy * vec3_dy <= rangeY * rangeY;
+                     }
+                 }
+-                flag = flag && this.entity.broadcastToPlayer(player) && ChunkMap.this.isChunkTracked(player, this.entity.chunkPosition().x, this.entity.chunkPosition().z) && !hexa$hubHides(player, this.entity); // Hexa - Hub mode
++                flag = flag && this.entity.broadcastToPlayer(player) && ChunkMap.this.isChunkTracked(player, this.entity.chunkPosition().x, this.entity.chunkPosition().z) && !hexa$hubHides(player, this.entity) && !com.minehx.hexa.EntityCulling.isCulled(player, this.entity); // Hexa - Hub mode, Entity culling
+                 // Paper end - Configurable entity tracking range by Y
+                 // CraftBukkit start - respect vanish API
+                 // Hexa - Throttle stable entity tracker updates: hiding an entity through the API untracks it at once,
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index 5c8f6b8fa999c0b67cc03b6539e96259d497953b..62039bf445c78c9f67aed007fc5c3bd34d0468ab 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -381,6 +381,7 @@ public abstract class Entity implements SyncedDataHolder, DebugValueSource, Name
+     // Paper start - EAR 2
+     public final boolean defaultActivationState;
+     public long activatedTick = Integer.MIN_VALUE;
++    public it.unimi.dsi.fastutil.ints.@org.jspecify.annotations.Nullable Int2IntOpenHashMap hexa$cullCache; // Hexa - Raytrace entity culling: viewer id -> (+visible / -hidden) until tick
+     public boolean isTemporarilyActive;
+     // Hexa start - Dynamic activation of brain
+     public int hexa$activatedPriority = 1; // run AI every N ticks; refreshed by ActivationRange each tick

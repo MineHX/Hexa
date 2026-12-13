@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 23:14:23 -0600
+Subject: [PATCH] Cheap move event rollback
+
+
+diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+index aca847f3c9cd5d5c27dc1a2e330a865003d2e607..c5ce1a7d061f412bf6a3bfe0c7ec35e420a7e45b 100644
+--- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+@@ -1741,6 +1741,12 @@ public class ServerGamePacketListenerImpl
+                                     final boolean hexa$rollback = !com.minehx.hexa.ConfigManager.skipMoveRollback
+                                         || this.justTeleported
+                                         || PlayerMoveEvent.getHandlerList().getRegisteredListeners().length != 0;
++                                    // Hexa start - Cheap move event rollback: listeners see the old location, the player stays in the new section
++                                    final boolean hexa$cheapRollback = hexa$rollback && com.minehx.hexa.ConfigManager.skipMoveRollback && !this.justTeleported;
++                                    if (hexa$cheapRollback) {
++                                        this.player.hexa$showAt(prevX, prevY, prevZ, prevYaw, prevPitch);
++                                    } else
++                                    // Hexa end - Cheap move event rollback
+                                     if (hexa$rollback)
+                                     // Hexa end - Skip move event rollback
+                                     this.player.absSnapTo(prevX, prevY, prevZ, prevYaw, prevPitch);
+@@ -1787,6 +1793,11 @@ public class ServerGamePacketListenerImpl
+                                         Location oldTo = to.clone();
+                                         PlayerMoveEvent event = new PlayerMoveEvent(player, from, to);
+                                         this.cserver.getPluginManager().callEvent(event);
++                                        // Hexa start - Cheap move event rollback: the player may stay where the event saw them
++                                        if (hexa$cheapRollback && (event.isCancelled() || this.justTeleported || !oldTo.equals(event.getTo()))) {
++                                            this.player.hexa$syncSection();
++                                        }
++                                        // Hexa end - Cheap move event rollback
+ 
+                                         // If the event is cancelled we move the player back to their old location.
+                                         if (event.isCancelled()) {
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index 62039bf445c78c9f67aed007fc5c3bd34d0468ab..2381d26e8d51f1e3ef8e773a99a0ac733b016038 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -2282,6 +2282,30 @@ public abstract class Entity implements SyncedDataHolder, DebugValueSource, Name
+         this.setYHeadRot(yRot); // Paper - Update head rotation
+     }
+ 
++    // Hexa start - Cheap move event rollback
++    /**
++     * Makes the entity report another location without leaving its chunk section. Follow up with a normal position
++     * update, or {@link #hexa$syncSection()} if it stays there.
++     */
++    public final void hexa$showAt(double x, double y, double z, float yRot, float xRot) {
++        this.xo = x;
++        this.yo = y;
++        this.zo = z;
++        synchronized (this.posLock) {
++            this.position = new Vec3(x, y, z);
++        }
++        this.blockPosition = BlockPos.containing(x, y, z);
++        this.chunkPosition = new ChunkPos(this.blockPosition);
++        this.inBlockState = null;
++        this.setBoundingBox(this.makeBoundingBox());
++        this.absSnapRotationTo(yRot, xRot);
++    }
++
++    public final void hexa$syncSection() {
++        this.levelCallback.onMove();
++    }
++    // Hexa end - Cheap move event rollback
++
+     public void absSnapTo(double x, double y, double z) {
+         double d = Mth.clamp(x, -3.0E7, 3.0E7);
+         double d1 = Mth.clamp(z, -3.0E7, 3.0E7);

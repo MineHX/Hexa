@@ -1,0 +1,65 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sat, 12 Dec 2026 06:40:11 -0600
+Subject: [PATCH] Queue spawned mobs
+
+Adding a naturally spawned mob to the world and its first tick cost 400 to 500 us, in the same tick that had just searched
+the place and created the mob. While ticks rest, such mobs now wait for the next tick without spawning turns and join one
+per such tick. They count towards the mob caps at once, and the place is checked again before they join. Jockeys and
+ocelots join directly, as before.
+
+Config: performance.spawning.queue-spawns
+
+diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
+index 2309fd74632e2cb4cc522e4b50f7e1e14b7bacf5..a9db7330a45cf1acac6bfbddd916a18ead02b007 100644
+--- a/net/minecraft/server/level/ServerChunkCache.java
++++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -599,7 +599,36 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+         profiler.pop();
+     }
+ 
++    // Hexa start - Queue spawned mobs
++    // Adding a mob to the world and its first tick cost about as much as everything that came before, in the same tick.
++    // While ticks rest, naturally spawned mobs wait for the next tick without spawning turns and join one per such tick.
++    // They already count towards the mob caps. If the place got blocked meanwhile, the mob does not appear.
++    private final java.util.ArrayDeque<net.minecraft.world.entity.Mob> hexa$spawnQueue = new java.util.ArrayDeque<>();
++
++    public boolean hexa$queueSpawn(final net.minecraft.world.entity.Mob mob) {
++        if (!com.minehx.hexa.ConfigManager.queueSpawns || !com.minehx.hexa.Turns.canRest() || this.hexa$spawnQueue.size() >= 16
++            || mob.isPassenger() || mob.isVehicle() // jockeys: the other half is already in the world
++            || mob instanceof net.minecraft.world.entity.animal.feline.Ocelot) { // has its own spawn reason
++            return false;
++        }
++        this.hexa$spawnQueue.add(mob);
++        return true;
++    }
++
++    private void hexa$addQueuedSpawn() {
++        if (this.hexa$spawnQueue.isEmpty() || (net.minecraft.server.MinecraftServer.currentTick & 3) != 1 && com.minehx.hexa.Turns.canRest()) {
++            return;
++        }
++        final net.minecraft.world.entity.Mob mob = this.hexa$spawnQueue.poll();
++        if (!mob.isRemoved() && this.level.isPositionEntityTicking(mob.blockPosition()) && mob.checkSpawnObstruction(this.level)
++            && (this.level.getDifficulty() != net.minecraft.world.Difficulty.PEACEFUL || mob.getType().isAllowedInPeaceful())) {
++            this.level.addFreshEntityWithPassengers(mob, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.NATURAL);
++        }
++    }
++    // Hexa end - Queue spawned mobs
++
+     private void tickChunks(ProfilerFiller profiler, long timeInhabited) {
++        this.hexa$addQueuedSpawn(); // Hexa - Queue spawned mobs
+         profiler.push("naturalSpawnCount");
+         // Hexa start - Rest ticks
+         if (this.lastSpawnState != null && com.minehx.hexa.Turns.spawnStateClock(this.level.getGameTime()) % Math.max(1, com.minehx.hexa.ConfigManager.spawnStateInterval) != 0 && this.chunkMap.hexa$noSpawnTurn()) {
+diff --git a/net/minecraft/world/level/NaturalSpawner.java b/net/minecraft/world/level/NaturalSpawner.java
+index b8d437222935ecb8c0e55a0328661a069ce66f22..007332a2296b6135973bb92bec9093fc1740a6b4 100644
+--- a/net/minecraft/world/level/NaturalSpawner.java
++++ b/net/minecraft/world/level/NaturalSpawner.java
+@@ -304,6 +304,7 @@ public final class NaturalSpawner {
+                                     );
+                                     // CraftBukkit start
+                                     // SPIGOT-7045: Give ocelot babies back their special spawn reason. Note: This is the only modification required as ocelots count as monsters which means they only spawn during normal chunk ticking and do not spawn during chunk generation as starter mobs.
++                                    if (!level.getChunkSource().hexa$queueSpawn(mobForSpawn)) // Hexa - Queue spawned mobs
+                                     level.addFreshEntityWithPassengers(mobForSpawn, (mobForSpawn instanceof net.minecraft.world.entity.animal.feline.Ocelot && !((org.bukkit.entity.Ageable) mobForSpawn.getBukkitEntity()).isAdult()) ? org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.OCELOT_BABY : org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.NATURAL);
+                                     if (!mobForSpawn.isRemoved()) {
+                                         ++i;

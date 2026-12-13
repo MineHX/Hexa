@@ -1,0 +1,189 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 14:41:13 -0600
+Subject: [PATCH] Far viewer throttle
+
+
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index 16d9fb5d6d8ab9e5a08cdccf9ea2d867cd67e7a6..39d6a11554a1a88d17b6e549dadc6048b14b8b54 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1099,6 +1099,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                 || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity)entity).moonrise$getChunkStatus().isOrAfter(FullChunkStatus.ENTITY_TICKING)) {
+                 tracker.serverEntity.sendChanges();
+             }
++            if (tracker.hexa$hasStale) tracker.hexa$flushStale(); // Hexa - Far viewer throttle
+         }
+     }
+     // Paper end - optimise entity tracker
+@@ -1375,6 +1376,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                 this.hexa$seen = java.util.Arrays.copyOf(this.hexa$seen, Math.max(word + 1, this.hexa$seen.length * 2));
+             }
+             this.hexa$seen[word] |= 1L << slot;
++            this.hexa$clearStale(slot); // Hexa - Far viewer throttle: a new pairing sends the full state
+         }
+ 
+         private void hexa$clearSeen(final ServerPlayer player) {
+@@ -1382,9 +1384,131 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             if (slot >= 0 && HEXA_SLOT_OWNERS[slot] == player && (slot >>> 6) < this.hexa$seen.length) {
+                 this.hexa$seen[slot >>> 6] &= ~(1L << slot);
+             }
++            if (slot >= 0) this.hexa$clearStale(slot); // Hexa - Far viewer throttle
+         }
+         // Hexa end - Tracker seen bits
+ 
++        // Hexa start - Far viewer throttle
++        // Player movement is sent to every viewer on every update: O(players^2) packets in crowds. Viewers farther
++        // than far-distance only get every Nth update (staggered per viewer). A viewer that missed a relative move
++        // is marked stale and gets an absolute position sync (whose position equals the server's new delta base, so
++        // later relative moves decode correctly) plus the head rotation instead of its next relative move. When the
++        // player goes quiet, stale viewers are synced to the final state.
++        private long[] hexa$stale = HEXA_NO_BITS;
++        boolean hexa$hasStale;
++        private int hexa$seqTick = Integer.MIN_VALUE;
++        private int hexa$seq;
++
++        private boolean hexa$isStale(final int slot) {
++            final int word = slot >>> 6;
++            return word < this.hexa$stale.length && (this.hexa$stale[word] & (1L << slot)) != 0L;
++        }
++
++        private void hexa$setStale(final int slot) {
++            final int word = slot >>> 6;
++            if (word >= this.hexa$stale.length) {
++                this.hexa$stale = java.util.Arrays.copyOf(this.hexa$stale, Math.max(word + 1, this.hexa$stale.length * 2));
++            }
++            this.hexa$stale[word] |= 1L << slot;
++            this.hexa$hasStale = true;
++        }
++
++        private void hexa$clearStale(final int slot) {
++            final int word = slot >>> 6;
++            if (word < this.hexa$stale.length) {
++                this.hexa$stale[word] &= ~(1L << slot);
++            }
++        }
++
++        private boolean hexa$throttleable(final Packet<?> packet) {
++            return com.minehx.hexa.ConfigManager.farTrackInterval > 1 && this.entity instanceof ServerPlayer
++                && !this.entity.isPassenger() && !this.entity.isVehicle()
++                && (packet instanceof net.minecraft.network.protocol.game.ClientboundMoveEntityPacket.Pos
++                    || packet instanceof net.minecraft.network.protocol.game.ClientboundMoveEntityPacket.PosRot
++                    || packet instanceof net.minecraft.network.protocol.game.ClientboundMoveEntityPacket.Rot
++                    || packet instanceof net.minecraft.network.protocol.game.ClientboundRotateHeadPacket);
++        }
++
++        private static void hexa$send(final ServerPlayerConnection connection, final Packet<? super ClientGamePacketListener> packet, final boolean fast) {
++            if (fast && connection instanceof net.minecraft.server.network.ServerCommonPacketListenerImpl listener) {
++                listener.hexa$broadcastSend(packet);
++            } else {
++                connection.send(packet);
++            }
++        }
++
++        private void hexa$sendThrottled(final Packet<? super ClientGamePacketListener> packet) {
++            final int tick = net.minecraft.server.MinecraftServer.currentTick;
++            if (this.hexa$seqTick != tick) {
++                this.hexa$seqTick = tick;
++                ++this.hexa$seq;
++            }
++            final boolean isPos = packet instanceof net.minecraft.network.protocol.game.ClientboundMoveEntityPacket move && move.hasPosition();
++            final int interval = com.minehx.hexa.ConfigManager.farTrackInterval;
++            final double farSq = (double) com.minehx.hexa.ConfigManager.farTrackDistance * com.minehx.hexa.ConfigManager.farTrackDistance;
++            final double ex = this.entity.getX();
++            final double ez = this.entity.getZ();
++            final boolean fast = com.minehx.hexa.network.HexaBuffer.canFastBroadcast(packet);
++            Packet<? super ClientGamePacketListener> sync = null;
++            Packet<? super ClientGamePacketListener> head = null;
++            boolean syncFast = false;
++            for (final ServerPlayerConnection connection : this.seenBy) {
++                final ServerPlayer viewer = connection.getPlayer();
++                final int slot = viewer.hexa$trackerSlot;
++                if (slot < 0 || HEXA_SLOT_OWNERS[slot] != viewer) {
++                    hexa$send(connection, packet, fast);
++                    continue;
++                }
++                final double dx = viewer.getX() - ex;
++                final double dz = viewer.getZ() - ez;
++                if (dx * dx + dz * dz > farSq && (this.hexa$seq + slot) % interval != 0) {
++                    this.hexa$setStale(slot);
++                    continue;
++                }
++                if (isPos && this.hexa$isStale(slot)) {
++                    if (sync == null) {
++                        sync = net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket.of(this.entity);
++                        head = new net.minecraft.network.protocol.game.ClientboundRotateHeadPacket(this.entity, net.minecraft.util.Mth.packDegrees(this.entity.getYHeadRot()));
++                        syncFast = com.minehx.hexa.network.HexaBuffer.canFastBroadcast(sync);
++                    }
++                    hexa$send(connection, sync, syncFast);
++                    hexa$send(connection, head, syncFast);
++                    this.hexa$clearStale(slot);
++                    continue;
++                }
++                hexa$send(connection, packet, fast); // rotations are absolute: safe for stale viewers too
++            }
++        }
++
++        // Called after sendChanges: once the player sent nothing throttleable for a few ticks, bring stale viewers up to date.
++        void hexa$flushStale() {
++            if (net.minecraft.server.MinecraftServer.currentTick - this.hexa$seqTick < 4) {
++                return;
++            }
++            this.hexa$hasStale = false;
++            Packet<? super ClientGamePacketListener> sync = null;
++            Packet<? super ClientGamePacketListener> head = null;
++            boolean fast = false;
++            for (final ServerPlayerConnection connection : this.seenBy) {
++                final ServerPlayer viewer = connection.getPlayer();
++                final int slot = viewer.hexa$trackerSlot;
++                if (slot < 0 || HEXA_SLOT_OWNERS[slot] != viewer || !this.hexa$isStale(slot)) {
++                    continue;
++                }
++                if (sync == null) {
++                    sync = new net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket(this.entity.getId(),
++                        new net.minecraft.world.entity.PositionMoveRotation(this.serverEntity.hexa$positionBase(), this.entity.getDeltaMovement(), this.entity.getYRot(), this.entity.getXRot()),
++                        this.entity.onGround());
++                    head = new net.minecraft.network.protocol.game.ClientboundRotateHeadPacket(this.entity, net.minecraft.util.Mth.packDegrees(this.entity.getYHeadRot()));
++                    fast = com.minehx.hexa.network.HexaBuffer.canFastBroadcast(sync);
++                }
++                hexa$send(connection, sync, fast);
++                hexa$send(connection, head, fast);
++            }
++            java.util.Arrays.fill(this.hexa$stale, 0L);
++        }
++        // Hexa end - Far viewer throttle
++
+         // Hexa start - Parallel entity tracker scan
+         boolean hexa$needsTick;
+ 
+@@ -1561,6 +1685,15 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+ 
+         @Override
+         public void sendToTrackingPlayers(Packet<? super ClientGamePacketListener> packet) {
++            // Hexa start - Far viewer throttle
++            if (packet instanceof net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket && this.hexa$hasStale) {
++                this.hexa$hasStale = false; // absolute sync to everyone: nobody is stale anymore
++                java.util.Arrays.fill(this.hexa$stale, 0L);
++            } else if (!this.seenBy.isEmpty() && this.hexa$throttleable(packet)) {
++                this.hexa$sendThrottled(packet);
++                return;
++            }
++            // Hexa end - Far viewer throttle
+             // Hexa start - Fast entity broadcast
+             if (!this.seenBy.isEmpty() && com.minehx.hexa.network.HexaBuffer.canFastBroadcast(packet)) {
+                 for (ServerPlayerConnection serverPlayerConnection : this.seenBy) {
+diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
+index d14d31b5746db881f2acbe29825cd08bbc3c246b..35db9d42be60c4c6cbcbf14c6be8a35e6a5189bd 100644
+--- a/net/minecraft/server/level/ServerEntity.java
++++ b/net/minecraft/server/level/ServerEntity.java
+@@ -59,6 +59,10 @@ public class ServerEntity {
+     private final boolean trackDelta;
+     private final ServerEntity.Synchronizer synchronizer;
+     private final VecDeltaCodec positionCodec = new VecDeltaCodec();
++
++    public net.minecraft.world.phys.Vec3 hexa$positionBase() { // Hexa - Far viewer throttle
++        return this.positionCodec.base;
++    }
+     private byte lastSentYRot;
+     private byte lastSentXRot;
+     private byte lastSentYHeadRot;

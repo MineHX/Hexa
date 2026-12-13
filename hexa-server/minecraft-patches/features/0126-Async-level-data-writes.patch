@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sat, 12 Dec 2026 06:28:10 -0600
+Subject: [PATCH] Async level data writes
+
+The autosave compressed and wrote level.dat of every world on the main thread and waited for the disk: one tick of 44 ms
+every few minutes. The player data writer does it now, from a copy taken on the main thread. Startup, shutdown and
+"save-all flush" still wait until everything is on disk.
+
+Config: performance.players.async-data-saves
+
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index 70a547e4a61e18d9bc0588e2d8287552c52731c9..a4050036c330138631af6f591d945f218406a407 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -964,6 +964,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+         // this.storageSource.saveDataTag(this.registryAccess(), this.worldData, this.getPlayerList().getSingleplayerData());
+         // CraftBukkit end
+         if (flush) {
++            net.minecraft.world.level.storage.PlayerDataStorage.hexa$flushWrites(); // Hexa - Async level data writes: "save-all flush" promises that everything is on disk
+             for (ServerLevel serverLevel : this.getAllLevels()) {
+                 LOGGER.info("ThreadedAnvilChunkStorage ({}): All chunks are saved", serverLevel.getChunkSource().chunkMap.getStorageName());
+             }
+diff --git a/net/minecraft/world/level/storage/LevelStorageSource.java b/net/minecraft/world/level/storage/LevelStorageSource.java
+index 140630186c3b0324c248cc2a2f31d3b906557b9c..a43ecaca5f7bedff9aacc48f1b61d294e2c1e3b1 100644
+--- a/net/minecraft/world/level/storage/LevelStorageSource.java
++++ b/net/minecraft/world/level/storage/LevelStorageSource.java
+@@ -513,7 +513,25 @@ public class LevelStorageSource {
+             this.saveLevelData(compoundTag1);
+         }
+ 
++        // Hexa start - Async level data writes
++        // The autosave compressed and wrote level.dat of every world on the main thread, which waits for the disk. While the
++        // server runs, the player data writer does it. Anything else (startup, shutdown, other threads) waits for queued
++        // writes and then writes directly, as before.
+         private void saveLevelData(CompoundTag tag) {
++            final net.minecraft.server.MinecraftServer server = net.minecraft.server.MinecraftServer.getServer();
++            if (server != null && com.minehx.hexa.ConfigManager.asyncPlayerSaves) {
++                if (server.isRunning() && server.isSameThread() && net.minecraft.server.MinecraftServer.currentTick > 0) {
++                    final CompoundTag copy = tag.copy();
++                    PlayerDataStorage.hexa$queueWrite(() -> this.hexa$writeLevelData(copy));
++                    return;
++                }
++                PlayerDataStorage.hexa$flushWrites();
++            }
++            this.hexa$writeLevelData(tag);
++        }
++
++        private void hexa$writeLevelData(CompoundTag tag) {
++        // Hexa end - Async level data writes
+             Path path = this.levelDirectory.path();
+ 
+             try {
+diff --git a/net/minecraft/world/level/storage/PlayerDataStorage.java b/net/minecraft/world/level/storage/PlayerDataStorage.java
+index a1e2e9baae2f438b92f5383f38f880d683102933..f638b5625cb657ea7cc484ad5b43bf33c5ee17e8 100644
+--- a/net/minecraft/world/level/storage/PlayerDataStorage.java
++++ b/net/minecraft/world/level/storage/PlayerDataStorage.java
+@@ -124,6 +124,11 @@ public class PlayerDataStorage {
+         });
+     }
+ 
++    /** Hexa - Async level data writes: queues another file write behind the player data. */
++    public static void hexa$queueWrite(final Runnable write) {
++        HEXA_WRITER.execute(write);
++    }
++
+     /** Waits until every queued player data write is on disk. */
+     public static void hexa$flushWrites() {
+         try {

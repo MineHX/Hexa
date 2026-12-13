@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 07:50:05 -0600
+Subject: [PATCH] Throttle stable entity tracker updates
+
+Every tracked entity re-ran the full visibility check (distance, chunk
+tracked, canSee, seenBy add) against every player in view distance every
+tick: O(entities x players), O(players^2) in crowds. Hide/show API calls
+already update the tracker directly, so the full pass now only runs when the
+entity moved more than 2 blocks, the chunk's nearby-player list changed, or
+every performance.tracker.update-interval ticks (default 5, 1 = vanilla).
+
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index 62f35c8df4fe74c94bbe4a871ac32cdf8c0b3fbd..c2b6d16d8c0a93c928503523844344918b5b38be 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1219,6 +1219,8 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         private long lastChunkUpdate = -1L;
+         private ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk lastTrackedChunk;
+ 
++        private double hexa$lastFullX = Double.NaN, hexa$lastFullZ = Double.NaN; // Hexa - Throttle stable entity tracker updates
++
+         @Override
+         public final void moonrise$tick(final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk chunk) {
+             if (chunk == null) {
+@@ -1239,6 +1241,23 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             this.lastChunkUpdate = currChunkUpdate;
+             this.lastTrackedChunk = chunk;
+ 
++            // Hexa start - Throttle stable entity tracker updates
++            // Every tracked entity re-checked every player in view distance every tick (distance, chunk-tracked,
++            // canSee, seenBy add): O(entities x players) per tick, i.e. O(players^2) in crowds. Hide/show API calls
++            // update the tracker directly, so a full pass is only needed when the entity moved, the chunk's nearby
++            // player list changed, or every performance.tracker.update-interval ticks (range-edge drift).
++            final int hexaInterval = com.minehx.hexa.ConfigManager.trackerUpdateInterval;
++            if (hexaInterval > 1 && lastChunkUpdate == currChunkUpdate && lastTrackedChunk == chunk) {
++                final double mdx = this.entity.getX() - this.hexa$lastFullX;
++                final double mdz = this.entity.getZ() - this.hexa$lastFullZ;
++                if (mdx * mdx + mdz * mdz < 4.0 && (net.minecraft.server.MinecraftServer.currentTick + this.entity.getId()) % hexaInterval != 0) {
++                    return;
++                }
++            }
++            this.hexa$lastFullX = this.entity.getX();
++            this.hexa$lastFullZ = this.entity.getZ();
++            // Hexa end - Throttle stable entity tracker updates
++
+             final ServerPlayer[] playersRaw = players.getRawDataUnchecked();
+ 
+             for (int i = 0, len = players.size(); i < len; ++i) {
+@@ -1384,7 +1403,9 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                 flag = flag && this.entity.broadcastToPlayer(player) && ChunkMap.this.isChunkTracked(player, this.entity.chunkPosition().x, this.entity.chunkPosition().z);
+                 // Paper end - Configurable entity tracking range by Y
+                 // CraftBukkit start - respect vanish API
+-                if (flag && !player.getBukkitEntity().canSee(this.entity.getBukkitEntity())) { // Paper - only consider hits
++                // Hexa - Throttle stable entity tracker updates: hiding an entity through the API untracks it at once,
++                // so an already tracked pair only needs the visibility check when it is first added.
++                if (flag && !(com.minehx.hexa.ConfigManager.cheapEntityChecks && this.seenBy.contains(player.connection)) && !player.getBukkitEntity().canSee(this.entity.getBukkitEntity())) { // Paper - only consider hits
+                     flag = false;
+                 }
+                 // CraftBukkit end

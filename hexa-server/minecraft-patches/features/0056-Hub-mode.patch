@@ -1,0 +1,184 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 15:13:05 -0600
+Subject: [PATCH] Hub mode
+
+
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index 0cc5a069e47a2e6232d3b9f0c72e066b39d2c0f2..6bc59d8d3ce8729a8b53ca61e4a60b2742216701 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1078,7 +1078,142 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+     }
+ 
+     // Paper start - optimise entity tracker
++    // Hexa start - Hub mode
++    // Inside hub areas every player normally tracks every other player: tracker work and packets grow with the square
++    // of the player count. Each player in a hub instead sees only its nearest HexaHub.getMaxVisiblePlayers() other
++    // hub players, recomputed once a second (staggered). Players already visible get a 10% distance bonus so the edge
++    // of the set does not flicker. The tracker applies the set within its normal re-check interval.
++    private static final int HEXA_HUB_REFRESH = 20;
++
++    static boolean hexa$hubHides(final ServerPlayer viewer, final Entity entity) {
++        if (!viewer.hexa$inHub || !(entity instanceof ServerPlayer target) || !target.hexa$inHub || !com.minehx.hexa.api.hub.HexaHub.isEnabled()) {
++            return false;
++        }
++        final int slot = target.hexa$trackerSlot;
++        final long[] visible = viewer.hexa$hubVisible;
++        return slot < 0 || HEXA_SLOT_OWNERS[slot] != target || (slot >>> 6) >= visible.length || (visible[slot >>> 6] & (1L << slot)) == 0L;
++    }
++
++    private double[] hexa$hubDistances = new double[64];
++    private ServerPlayer[] hexa$hubCandidates = new ServerPlayer[64];
++    private boolean[] hexa$hubWasVisible = new boolean[64];
++
++    private void hexa$refreshHub() {
++        final java.util.List<ServerPlayer> players = this.level.players();
++        if (players.isEmpty()) {
++            return;
++        }
++        final String worldName = this.level.getWorld().getName();
++        final int tick = net.minecraft.server.MinecraftServer.currentTick;
++        for (int i = 0, len = players.size(); i < len; ++i) {
++            final ServerPlayer viewer = players.get(i);
++            if ((tick + viewer.getId()) % HEXA_HUB_REFRESH != 0) {
++                continue;
++            }
++            viewer.hexa$inHub = com.minehx.hexa.api.hub.HexaHub.isInHub(worldName, viewer.getX(), viewer.getZ());
++            if (viewer.hexa$inHub) {
++                this.hexa$computeHubSet(viewer);
++            }
++        }
++    }
++
++    private void hexa$computeHubSet(final ServerPlayer viewer) {
++        final int cap = com.minehx.hexa.api.hub.HexaHub.getMaxVisiblePlayers();
++        final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk chunk = this.level.moonrise$getNearbyPlayers().getChunk(viewer.chunkPosition());
++        final ca.spottedleaf.moonrise.common.list.ReferenceList<ServerPlayer> nearby = chunk == null ? null : chunk.getPlayers(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.VIEW_DISTANCE);
++        final long[] old = viewer.hexa$hubVisible;
++        int count = 0;
++        if (nearby != null) {
++            final ServerPlayer[] raw = nearby.getRawDataUnchecked();
++            for (int i = 0, len = nearby.size(); i < len; ++i) {
++                final ServerPlayer other = raw[i];
++                if (other == viewer || !other.hexa$inHub) {
++                    continue;
++                }
++                final int slot = hexa$slotOf(other);
++                final double dx = other.getX() - viewer.getX();
++                final double dz = other.getZ() - viewer.getZ();
++                double d = dx * dx + dz * dz;
++                final boolean wasVisible = (slot >>> 6) < old.length && (old[slot >>> 6] & (1L << slot)) != 0L;
++                if (wasVisible) {
++                    d *= 0.64; // already visible: keep it unless something is clearly (20%+) closer, so crowds don't churn
++                }
++                if (count == this.hexa$hubDistances.length) {
++                    this.hexa$hubDistances = java.util.Arrays.copyOf(this.hexa$hubDistances, count * 2);
++                    this.hexa$hubCandidates = java.util.Arrays.copyOf(this.hexa$hubCandidates, count * 2);
++                    this.hexa$hubWasVisible = java.util.Arrays.copyOf(this.hexa$hubWasVisible, count * 2);
++                }
++                this.hexa$hubWasVisible[count] = wasVisible;
++                this.hexa$hubDistances[count] = d;
++                this.hexa$hubCandidates[count] = other;
++                ++count;
++            }
++        }
++        double threshold = Double.POSITIVE_INFINITY;
++        if (count > cap) {
++            final double[] scratch = java.util.Arrays.copyOf(this.hexa$hubDistances, count);
++            threshold = hexa$select(scratch, cap - 1);
++        }
++        final int words = (HEXA_SLOT_OWNERS.length >>> 6) + 1;
++        final long[] visible = old.length >= words ? old : new long[words];
++        java.util.Arrays.fill(visible, 0L);
++        int shown = 0;
++        for (int i = 0; i < count && shown < Math.max(cap, 0); ++i) {
++            if (this.hexa$hubDistances[i] <= threshold) {
++                final int slot = this.hexa$hubCandidates[i].hexa$trackerSlot;
++                visible[slot >>> 6] |= 1L << slot;
++                ++shown;
++            }
++        }
++        viewer.hexa$hubVisible = visible;
++        // Apply only the pairs that changed, right away: no full tracker passes over every player.
++        for (int i = 0; i < count; ++i) {
++            final ServerPlayer other = this.hexa$hubCandidates[i];
++            final int slot = other.hexa$trackerSlot;
++            final boolean nowVisible = (visible[slot >>> 6] & (1L << slot)) != 0L;
++            if (nowVisible != this.hexa$hubWasVisible[i]) {
++                final ChunkMap.TrackedEntity tracked = this.entityMap.get(other.getId());
++                if (tracked != null) {
++                    tracked.updatePlayer(viewer);
++                }
++            }
++        }
++        java.util.Arrays.fill(this.hexa$hubCandidates, 0, count, null);
++    }
++
++    // k-th smallest (0-based) by quickselect; reorders the array.
++    private static double hexa$select(final double[] a, final int k) {
++        int lo = 0;
++        int hi = a.length - 1;
++        while (lo < hi) {
++            final double pivot = a[(lo + hi) >>> 1];
++            int i = lo;
++            int j = hi;
++            while (i <= j) {
++                while (a[i] < pivot) ++i;
++                while (a[j] > pivot) --j;
++                if (i <= j) {
++                    final double t = a[i];
++                    a[i] = a[j];
++                    a[j] = t;
++                    ++i;
++                    --j;
++                }
++            }
++            if (k <= j) {
++                hi = j;
++            } else if (k >= i) {
++                lo = i;
++            } else {
++                return a[k];
++            }
++        }
++        return a[k];
++    }
++    // Hexa end - Hub mode
++
+     private void newTrackerTick() {
++        if (com.minehx.hexa.api.hub.HexaHub.isEnabled()) this.hexa$refreshHub(); // Hexa - Hub mode
+         final ca.spottedleaf.moonrise.patches.chunk_system.level.entity.server.ServerEntityLookup entityLookup = (ca.spottedleaf.moonrise.patches.chunk_system.level.entity.server.ServerEntityLookup)((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getEntityLookup();;
+ 
+         final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.entity.Entity> trackerEntities = entityLookup.trackerEntities;
+@@ -1558,7 +1693,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                     flag = dy * dy <= rangeY * rangeY;
+                 }
+             }
+-            flag = flag && this.entity.broadcastToPlayer(player) && ChunkMap.this.isChunkTracked(player, this.entity.chunkPosition().x, this.entity.chunkPosition().z);
++            flag = flag && this.entity.broadcastToPlayer(player) && ChunkMap.this.isChunkTracked(player, this.entity.chunkPosition().x, this.entity.chunkPosition().z) && !hexa$hubHides(player, this.entity); // Hexa - Hub mode
+             final boolean seen = this.hexa$maybeSeen(player) && this.seenBy.contains(player.connection);
+             return flag != seen;
+         }
+@@ -1794,7 +1929,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                         flag = vec3_dy * vec3_dy <= rangeY * rangeY;
+                     }
+                 }
+-                flag = flag && this.entity.broadcastToPlayer(player) && ChunkMap.this.isChunkTracked(player, this.entity.chunkPosition().x, this.entity.chunkPosition().z);
++                flag = flag && this.entity.broadcastToPlayer(player) && ChunkMap.this.isChunkTracked(player, this.entity.chunkPosition().x, this.entity.chunkPosition().z) && !hexa$hubHides(player, this.entity); // Hexa - Hub mode
+                 // Paper end - Configurable entity tracking range by Y
+                 // CraftBukkit start - respect vanish API
+                 // Hexa - Throttle stable entity tracker updates: hiding an entity through the API untracks it at once,
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index 8b8244d20b60e409fe354fa622e05ba4acb5be0b..a1c81929eceb1d55f6cbd761b3eb5faa4070f1e9 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -849,6 +849,8 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+     // is the only writer of the real health, and setMaxHealth only lowers it to a positive cap.
+     public boolean hexa$healthPositive = true;
+     public int hexa$trackerSlot = -1; // Hexa - Tracker seen bits
++    public boolean hexa$inHub; // Hexa - Hub mode
++    public long[] hexa$hubVisible = new long[0]; // Hexa - Hub mode: tracker slots of the nearest players this player may see
+     public long hexa$mapsChunk = Long.MIN_VALUE; // Hexa - Skip same-chunk map updates
+     public int hexa$mapsTick; // Hexa - Skip same-chunk map updates
+ 

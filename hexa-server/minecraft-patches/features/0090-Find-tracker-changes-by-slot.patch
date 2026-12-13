@@ -1,0 +1,235 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 22:34:10 -0600
+Subject: [PATCH] Find tracker changes by slot
+
+
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
+index 60cbc406f3f40dbe80258628a528c2d8c787e42c..e9d1287696ede1886e785624c680a61f243b982d 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
+@@ -497,10 +497,16 @@ public final class RegionizedPlayerChunkLoader {
+             this.delayedTicketOps.addLast(op);
+         }
+ 
++        private int hexa$slot = -1; // Hexa - Find tracker changes by slot
++
+         private void sendChunk(final int chunkX, final int chunkZ) {
+             if (this.sentChunks.add(CoordinateUtils.getChunkKey(chunkX, chunkZ))) {
+                 ((ChunkSystemChunkHolder)((ChunkSystemServerLevel)this.world).moonrise$getChunkTaskScheduler().chunkHolderManager
+                         .getChunkHolder(chunkX, chunkZ).vanillaChunkHolder).moonrise$addReceivedChunk(this.player);
++                // Hexa start - Find tracker changes by slot
++                this.hexa$slot = net.minecraft.server.level.ChunkMap.hexa$slotOf(this.player);
++                this.world.getChunkSource().chunkMap.hexa$setChunkSent(CoordinateUtils.getChunkKey(chunkX, chunkZ), this.hexa$slot, true);
++                // Hexa end - Find tracker changes by slot
+ 
+                 final LevelChunk chunk = ((ChunkSystemLevel)this.world).moonrise$getFullChunkIfLoaded(chunkX, chunkZ);
+ 
+@@ -524,6 +530,7 @@ public final class RegionizedPlayerChunkLoader {
+             // Note: drop isAlive() check so that chunks properly unload client-side when the player dies
+             ((ChunkSystemChunkHolder)((ChunkSystemServerLevel)this.world).moonrise$getChunkTaskScheduler().chunkHolderManager
+                 .getChunkHolder(chunkX, chunkZ).vanillaChunkHolder).moonrise$removeReceivedChunk(this.player);
++            this.world.getChunkSource().chunkMap.hexa$setChunkSent(CoordinateUtils.getChunkKey(chunkX, chunkZ), this.hexa$slot, false); // Hexa - Find tracker changes by slot
+             this.player.connection.send(new ClientboundForgetLevelChunkPacket(new ChunkPos(chunkX, chunkZ)));
+             // Paper start - PlayerChunkUnloadEvent
+             if (io.papermc.paper.event.packet.PlayerChunkUnloadEvent.getHandlerList().getRegisteredListeners().length > 0) {
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index 1b3cf307e3585a32a0a6a062540c5bebd951fde1..230f1950f29feb063cbe3720e836e928e7fe0812 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1222,6 +1222,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+ 
+         final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.entity.Entity> trackerEntities = entityLookup.trackerEntities;
+         final Entity[] trackerEntitiesRaw = trackerEntities.getRawDataUnchecked();
++        this.hexa$prepareSlots(); // Hexa - Find tracker changes by slot
+         final boolean hexaParallel = this.hexa$parallelScan(trackerEntitiesRaw, trackerEntities.size()); // Hexa - Parallel entity tracker scan
+         final boolean hexaShared = this.hexa$prepareShared(); // Hexa - Shared broadcast frames
+         for (int i = 0, len = trackerEntities.size(); i < len; ++i) {
+@@ -1230,6 +1231,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             if (tracker == null) {
+                 continue;
+             }
++            if (hexaParallel && tracker.hexa$changesFound) tracker.hexa$applyChanges(); else // Hexa - Find tracker changes by slot
+             if (!hexaParallel || tracker.hexa$needsTick) // Hexa - Parallel entity tracker scan
+             ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity)tracker).moonrise$tick(((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity)entity).moonrise$getChunkData().nearbyPlayers);
+             if (entity instanceof net.minecraft.world.entity.Mob mob && mob.hexa$recentlyFrozen() && tracker.serverEntity.hexa$unchangedSinceSent()) { // Hexa - Mob AI mode: frozen mobs have nothing to sync
+@@ -1269,17 +1271,52 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         return this.hexa$scratch;
+     }
+ 
+-    // Copies player positions into arrays indexed by slot, so distance checks don't have to load every viewer.
+     private boolean hexa$prepareShared() {
+-        if (!com.minehx.hexa.ConfigManager.fastBroadcast || !com.minehx.hexa.network.SharedFrames.canRecord(this.level)) {
+-            return false;
++        return com.minehx.hexa.ConfigManager.fastBroadcast && com.minehx.hexa.network.SharedFrames.canRecord(this.level);
++    }
++
++    // Hexa start - Find tracker changes by slot
++    private double[] hexa$slotRangeSq = new double[0]; // squared view distance in blocks
++    private long[] hexa$spectators = HEXA_NO_BITS;
++    // Which player slots were sent each chunk. Kept by the player chunk loader together with the chunk holder's list.
++    private final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<long[]> hexa$sentChunks = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
++
++    public void hexa$setChunkSent(final long chunk, final int slot, final boolean sent) {
++        long[] mask = this.hexa$sentChunks.get(chunk);
++        final int word = slot >>> 6;
++        if (!sent) {
++            if (mask != null && slot >= 0 && word < mask.length) {
++                mask[word] &= ~(1L << slot);
++                if (!TrackedEntity.hexa$any(mask)) {
++                    this.hexa$sentChunks.remove(chunk);
++                }
++            }
++            return;
++        }
++        if (mask == null || word >= mask.length) {
++            mask = mask == null ? new long[word + 1] : java.util.Arrays.copyOf(mask, Math.max(word + 1, mask.length * 2));
++            this.hexa$sentChunks.put(chunk, mask);
++        }
++        mask[word] |= 1L << slot;
++    }
++    // Hexa end - Find tracker changes by slot
++
++    // Copies player positions into arrays indexed by slot, so distance checks don't have to load every viewer.
++    private void hexa$prepareSlots() {
++        for (final ServerPlayer player : this.level.players()) {
++            if (player.hexa$trackerSlot < 0) hexa$slotOf(player); // Hexa - Find tracker changes by slot
+         }
+         final ServerPlayer[] owners = HEXA_SLOT_OWNERS;
+         if (this.hexa$slotX.length < owners.length) {
+             this.hexa$slotX = new double[owners.length];
+             this.hexa$slotY = new double[owners.length]; // Hexa - Find crowd sound listeners by slot
+             this.hexa$slotZ = new double[owners.length];
++            // Hexa start - Find tracker changes by slot
++            this.hexa$slotRangeSq = new double[owners.length];
++            this.hexa$spectators = new long[owners.length >>> 6];
++            // Hexa end - Find tracker changes by slot
+         }
++        java.util.Arrays.fill(this.hexa$spectators, 0L); // Hexa - Find tracker changes by slot
+         java.util.Arrays.fill(this.hexa$slotX, Double.NaN); // Hexa - Find crowd sound listeners by slot: not in this world
+         for (final ServerPlayer player : this.level.players()) {
+             final int slot = player.hexa$trackerSlot;
+@@ -1287,9 +1324,15 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                 this.hexa$slotX[slot] = player.getX();
+                 this.hexa$slotZ[slot] = player.getZ();
+                 this.hexa$slotY[slot] = player.getY(); // Hexa - Find crowd sound listeners by slot
++                // Hexa start - Find tracker changes by slot
++                final double range = this.getPlayerViewDistance(player) * 16;
++                this.hexa$slotRangeSq[slot] = range * range;
++                if (player.isSpectator()) {
++                    this.hexa$spectators[slot >>> 6] |= 1L << slot;
++                }
++                // Hexa end - Find tracker changes by slot
+             }
+         }
+-        return true;
+     }
+ 
+     // Hexa start - Find crowd sound listeners by slot
+@@ -2058,8 +2101,89 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         // Hexa start - Parallel entity tracker scan
+         boolean hexa$needsTick;
+ 
++        // Hexa start - Find tracker changes by slot
++        // With many viewers, who should see the entity is computed for 64 viewers at a time from the slot arrays and
++        // the mask of viewers that were sent its chunk. Only the viewers that differ from the seen bits are handed to
++        // the main thread, instead of a full pass over everyone nearby whenever a single one changes.
++        private long[] hexa$changes = HEXA_NO_BITS;
++        boolean hexa$changesFound;
++
++        private boolean hexa$canScanBySlot(final int viewers) {
++            return com.minehx.hexa.ConfigManager.trackerSlotScan
++                && viewers >= 64 && viewers >= ChunkMap.this.hexa$slotX.length >>> 4
++                && !this.entity.hexaIsVirtual()
++                && !(this.entity instanceof ServerPlayer player && (player.isSpectator() || player.hexa$inHub && com.minehx.hexa.api.hub.HexaHub.isEnabled()))
++                && !com.minehx.hexa.ConfigManager.entityCulling
++                && !ChunkMap.this.level.paperConfig().entities.trackingRangeY.enabled
++                && !this.hexa$canUseLocalViewerList();
++        }
++
++        private boolean hexa$scanBySlot() {
++            final long[] seen = this.hexa$seenMask();
++            final long[] sent = ChunkMap.this.hexa$sentChunks.get(this.entity.chunkPosition().longKey);
++            final double[] slotX = ChunkMap.this.hexa$slotX;
++            final double[] slotZ = ChunkMap.this.hexa$slotZ;
++            final double[] slotRangeSq = ChunkMap.this.hexa$slotRangeSq;
++            final int slotWords = slotX.length >>> 6;
++            final int words = Math.max(seen.length, slotWords);
++            if (this.hexa$changes.length < words) {
++                this.hexa$changes = new long[words];
++            }
++            final long[] changes = this.hexa$changes;
++            final double range = this.getEffectiveRange();
++            final double rangeSq = range < 0.0 ? -1.0 : range * range;
++            final double ex = this.entity.getX();
++            final double ez = this.entity.getZ();
++            final int self = this.entity instanceof ServerPlayer player ? player.hexa$trackerSlot : -1;
++            long any = 0L;
++            for (int word = 0; word < words; ++word) {
++                long wanted = sent != null && word < sent.length && word < slotWords ? sent[word] : 0L;
++                if (wanted != 0L) {
++                    long near = 0L;
++                    final int base = word << 6;
++                    for (int i = 0; i < 64; ++i) {
++                        final double dx = slotX[base + i] - ex;
++                        final double dz = slotZ[base + i] - ez;
++                        final double distanceSq = dx * dx + dz * dz;
++                        near |= (distanceSq <= rangeSq & distanceSq <= slotRangeSq[base + i] ? 1L : 0L) << i;
++                    }
++                    wanted &= near;
++                    if (self >= 0) {
++                        wanted &= ~ChunkMap.this.hexa$spectators[word]; // spectators don't see players (or only their camera)
++                        if (self >>> 6 == word) {
++                            wanted &= ~(1L << self);
++                        }
++                    }
++                }
++                any |= changes[word] = wanted ^ (word < seen.length ? seen[word] : 0L);
++            }
++            for (int word = words; word < changes.length; ++word) {
++                changes[word] = 0L;
++            }
++            return any != 0L;
++        }
++
++        void hexa$applyChanges() {
++            this.hexa$changesFound = false;
++            for (int word = 0; word < this.hexa$changes.length; ++word) {
++                for (long bits = this.hexa$changes[word]; bits != 0L; bits &= bits - 1L) {
++                    final int slot = (word << 6) + Long.numberOfTrailingZeros(bits);
++                    final ServerPlayer player = slot < HEXA_SLOT_OWNERS.length ? HEXA_SLOT_OWNERS[slot] : null;
++                    if (player == null) {
++                        this.lastChunkUpdate = -1L; // released meanwhile: let the full pass sort it out
++                    } else if (player.level() != ChunkMap.this.level) {
++                        this.removePlayer(player);
++                    } else {
++                        this.updatePlayer(player);
++                    }
++                }
++            }
++        }
++        // Hexa end - Find tracker changes by slot
++
+         // Read-only: whether moonrise$tick would change anything. Runs on tracker workers while the main thread waits.
+         boolean hexa$scan(final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk chunk) {
++            this.hexa$changesFound = false; // Hexa - Find tracker changes by slot
+             if (chunk == null) {
+                 return true;
+             }
+@@ -2092,6 +2216,16 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             if (!listChanged && hexaInterval > 1 && mdx * mdx + mdz * mdz < 4.0 && (net.minecraft.server.MinecraftServer.currentTick + this.entity.getId()) % hexaInterval != 0) {
+                 return false; // throttled: moonrise$tick would return early as well
+             }
++            // Hexa start - Find tracker changes by slot
++            if (this.hexa$canScanBySlot(players.size())) {
++                this.hexa$changesFound = this.hexa$scanBySlot();
++                this.lastChunkUpdate = updateCount;
++                this.lastTrackedChunk = chunk;
++                this.hexa$lastFullX = this.entity.getX();
++                this.hexa$lastFullZ = this.entity.getZ();
++                return this.hexa$changesFound;
++            }
++            // Hexa end - Find tracker changes by slot
+             final ServerPlayer[] playersRaw = players.getRawDataUnchecked();
+             // Hexa start - Use seen bits for tracked pairs
+             this.hexa$seenMask();

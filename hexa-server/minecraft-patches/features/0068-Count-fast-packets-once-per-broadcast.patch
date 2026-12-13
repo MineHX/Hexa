@@ -1,0 +1,136 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 16:52:21 -0600
+Subject: [PATCH] Count fast packets once per broadcast
+
+
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index e958ace21cff145c3611b298aab25f21e45d48f1..eeee58616d3bd51c6e6754bc79e5ff2a1b138860 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1578,12 +1578,13 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                     || packet instanceof net.minecraft.network.protocol.game.ClientboundRotateHeadPacket);
+         }
+ 
+-        private static void hexa$send(final ServerPlayerConnection connection, final Packet<? super ClientGamePacketListener> packet, final boolean fast) {
++        private static int hexa$send(final ServerPlayerConnection connection, final Packet<? super ClientGamePacketListener> packet,
++                                      final boolean fast, final boolean aggregateMetrics) {
+             if (fast && connection instanceof net.minecraft.server.network.ServerCommonPacketListenerImpl listener) {
+-                listener.hexa$broadcastSend(packet);
+-            } else {
+-                connection.send(packet);
++                return listener.hexa$broadcastSend(packet, aggregateMetrics);
+             }
++            connection.send(packet);
++            return 0;
+         }
+ 
+         private void hexa$sendThrottled(final Packet<? super ClientGamePacketListener> packet) {
+@@ -1601,11 +1602,14 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             Packet<? super ClientGamePacketListener> sync = null;
+             Packet<? super ClientGamePacketListener> head = null;
+             boolean syncFast = false;
++            boolean headFast = false;
++            final boolean aggregateMetrics = com.minehx.hexa.ConfigManager.aggregateBroadcastMetrics;
++            int sent = 0;
+             for (final ServerPlayerConnection connection : this.seenBy) {
+                 final ServerPlayer viewer = connection.getPlayer();
+                 final int slot = viewer.hexa$trackerSlot;
+                 if (slot < 0 || HEXA_SLOT_OWNERS[slot] != viewer) {
+-                    hexa$send(connection, packet, fast);
++                    sent += hexa$send(connection, packet, fast, aggregateMetrics);
+                     continue;
+                 }
+                 final double dx = viewer.getX() - ex;
+@@ -1619,13 +1623,17 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                         sync = net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket.of(this.entity);
+                         head = new net.minecraft.network.protocol.game.ClientboundRotateHeadPacket(this.entity, net.minecraft.util.Mth.packDegrees(this.entity.getYHeadRot()));
+                         syncFast = com.minehx.hexa.network.HexaBuffer.canFastBroadcast(sync);
++                        headFast = com.minehx.hexa.network.HexaBuffer.canFastBroadcast(head);
+                     }
+-                    hexa$send(connection, sync, syncFast);
+-                    hexa$send(connection, head, syncFast);
++                    sent += hexa$send(connection, sync, syncFast, aggregateMetrics);
++                    sent += hexa$send(connection, head, headFast, aggregateMetrics);
+                     this.hexa$clearStale(slot);
+                     continue;
+                 }
+-                hexa$send(connection, packet, fast); // rotations are absolute: safe for stale viewers too
++                sent += hexa$send(connection, packet, fast, aggregateMetrics); // rotations are absolute: safe for stale viewers too
++            }
++            if (sent != 0) {
++                com.minehx.hexa.metrics.Metrics.logicalCounter.addAndGet(sent);
+             }
+         }
+ 
+@@ -1638,6 +1646,9 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             Packet<? super ClientGamePacketListener> sync = null;
+             Packet<? super ClientGamePacketListener> head = null;
+             boolean fast = false;
++            boolean headFast = false;
++            final boolean aggregateMetrics = com.minehx.hexa.ConfigManager.aggregateBroadcastMetrics;
++            int sent = 0;
+             for (final ServerPlayerConnection connection : this.seenBy) {
+                 final ServerPlayer viewer = connection.getPlayer();
+                 final int slot = viewer.hexa$trackerSlot;
+@@ -1650,11 +1661,15 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                         this.entity.onGround());
+                     head = new net.minecraft.network.protocol.game.ClientboundRotateHeadPacket(this.entity, net.minecraft.util.Mth.packDegrees(this.entity.getYHeadRot()));
+                     fast = com.minehx.hexa.network.HexaBuffer.canFastBroadcast(sync);
++                    headFast = com.minehx.hexa.network.HexaBuffer.canFastBroadcast(head);
+                 }
+-                hexa$send(connection, sync, fast);
+-                hexa$send(connection, head, fast);
++                sent += hexa$send(connection, sync, fast, aggregateMetrics);
++                sent += hexa$send(connection, head, headFast, aggregateMetrics);
+             }
+             java.util.Arrays.fill(this.hexa$stale, 0L);
++            if (sent != 0) {
++                com.minehx.hexa.metrics.Metrics.logicalCounter.addAndGet(sent);
++            }
+         }
+         // Hexa end - Far viewer throttle
+ 
+@@ -1868,12 +1883,13 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             // Hexa end - Far viewer throttle
+             // Hexa start - Fast entity broadcast
+             if (!this.seenBy.isEmpty() && com.minehx.hexa.network.HexaBuffer.canFastBroadcast(packet)) {
++                final boolean aggregateMetrics = com.minehx.hexa.ConfigManager.aggregateBroadcastMetrics;
++                int sent = 0;
+                 for (ServerPlayerConnection serverPlayerConnection : this.seenBy) {
+-                    if (serverPlayerConnection instanceof net.minecraft.server.network.ServerCommonPacketListenerImpl listener) {
+-                        listener.hexa$broadcastSend(packet);
+-                    } else {
+-                        serverPlayerConnection.send(packet);
+-                    }
++                    sent += hexa$send(serverPlayerConnection, packet, true, aggregateMetrics);
++                }
++                if (sent != 0) {
++                    com.minehx.hexa.metrics.Metrics.logicalCounter.addAndGet(sent);
+                 }
+                 return;
+             }
+diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+index 12d90f9b2e0bf18f5cfb2662f0aa998e75add297..44a3bdbdc47e3a59199f5451c22195390b1b7e2a 100644
+--- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+@@ -357,13 +357,15 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+     }
+ 
+     // Hexa start - Fast entity broadcast
+-    public final void hexa$broadcastSend(final Packet<?> packet) {
++    public final int hexa$broadcastSend(final Packet<?> packet, final boolean aggregateMetrics) {
+         if (this.processedDisconnect) {
+-            return;
++            return 0;
+         }
+-        if (this.hexaBuffer == null || !this.hexaBuffer.hexa$fastQueue(packet)) {
+-            this.send(packet, null);
++        if (this.hexaBuffer != null && this.hexaBuffer.hexa$fastQueue(packet, aggregateMetrics)) {
++            return aggregateMetrics ? 1 : 0;
+         }
++        this.send(packet, null);
++        return 0;
+     }
+     // Hexa end - Fast entity broadcast
+ 

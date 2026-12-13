@@ -17,7 +17,7 @@ alive() { tasklist //FI "PID eq $SPID" | grep -q java; }
 for i in $(seq 1 180); do grep -q 'Done (' run/server-out.log 2>/dev/null && break; alive || break; sleep 1; done
 if ! grep -q 'Done (' run/server-out.log; then echo "SERVER FAILED TO START:"; grep -m3 -E "ERROR|Exception" run/server-out.log; exit 1; fi
 bots() { # count rate mode seconds prefix
-  powershell -NoProfile -Command "\$p = Start-Process -FilePath java -ArgumentList 'PulseBots.java','127.0.0.1','25565','774','run/reports/generated/reports/packets.json','$1','$2','$3','$4','$5' -NoNewWindow -PassThru -RedirectStandardOutput run/bots-$5.log -RedirectStandardError run/bots-$5-err.log; Start-Sleep -Milliseconds 300; foreach (\$c in Get-CimInstance Win32_Process -Filter \"ParentProcessId=\$(\$p.Id)\") { (Get-Process -Id \$c.ProcessId).ProcessorAffinity = [IntPtr]0xFF00 }; \$p.ProcessorAffinity = [IntPtr]0xFF00; \$p.WaitForExit()"
+  powershell -NoProfile -Command "\$p = Start-Process -FilePath java -ArgumentList 'HexaBots.java','127.0.0.1','25565','774','run/reports/generated/reports/packets.json','$1','$2','$3','$4','$5' -NoNewWindow -PassThru -RedirectStandardOutput run/bots-$5.log -RedirectStandardError run/bots-$5-err.log; Start-Sleep -Milliseconds 300; foreach (\$c in Get-CimInstance Win32_Process -Filter \"ParentProcessId=\$(\$p.Id)\") { (Get-Process -Id \$c.ProcessId).ProcessorAffinity = [IntPtr]0xFF00 }; \$p.ProcessorAffinity = [IntPtr]0xFF00; \$p.WaitForExit()"
 }
 # JIT warm-up wave (not measured).
 python rcon.py "bench label $LABEL-jitwarm" > /dev/null

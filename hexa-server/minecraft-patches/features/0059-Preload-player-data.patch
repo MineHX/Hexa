@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 15:24:35 -0600
+Subject: [PATCH] Preload player data
+
+
+diff --git a/net/minecraft/server/network/ServerLoginPacketListenerImpl.java b/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
+index e16bb386ae500bc290970f8cba33c5999cf0a58d..20f51af7f28d8ab678f952a333d8271e30a9b014 100644
+--- a/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
+@@ -354,6 +354,11 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+                 this.disconnect(io.papermc.paper.adventure.PaperAdventure.asVanilla(asyncEvent.kickMessage())); // Paper - Adventure
+             }
+         }
++        // Hexa start - Preload player data: still on the async login thread
++        if (asyncEvent.getLoginResult() == AsyncPlayerPreLoginEvent.Result.ALLOWED && this.connection.isConnected()) {
++            ServerLoginPacketListenerImpl.this.server.getPlayerList().playerIo.hexa$preload(new net.minecraft.server.players.NameAndId(gameprofile));
++        }
++        // Hexa end - Preload player data
+         return gameprofile; // Paper - Add more fields to AsyncPlayerPreLoginEvent
+     }
+     // CraftBukkit end
+diff --git a/net/minecraft/world/level/storage/PlayerDataStorage.java b/net/minecraft/world/level/storage/PlayerDataStorage.java
+index 93436f5a7684962731a31a246cd05c936e681c65..a1e2e9baae2f438b92f5383f38f880d683102933 100644
+--- a/net/minecraft/world/level/storage/PlayerDataStorage.java
++++ b/net/minecraft/world/level/storage/PlayerDataStorage.java
+@@ -32,6 +32,8 @@ public class PlayerDataStorage {
+ 
+     public void save(Player player) {
+         if (org.spigotmc.SpigotConfig.disablePlayerDataSaving) return; // Spigot
++        HEXA_SAVED_AT.put(player.getUUID(), System.nanoTime()); // Hexa - Preload player data: newer than any preload
++        HEXA_PRELOADED.remove(player.getUUID()); // Hexa - Preload player data
+         try (ProblemReporter.ScopedCollector scopedCollector = new ProblemReporter.ScopedCollector(player.problemPath(), LOGGER)) {
+             TagValueOutput tagValueOutput = TagValueOutput.createWithContext(scopedCollector, player.registryAccess());
+             player.saveWithoutId(tagValueOutput);
+@@ -132,13 +134,49 @@ public class PlayerDataStorage {
+     }
+     // Hexa end - Async player data writes
+ 
++    // Hexa start - Preload player data
++    // Reading, decompressing and data-fixing a joining player's file used to happen on the main thread. It is now
++    // done on the async login thread right after the pre-login events allowed the player; the join then takes the
++    // result. A preload is thrown away if that player was saved after it started (e.g. a duplicate login).
++    private record HexaPreloaded(long startedAt, Optional<CompoundTag> data) {}
++    private static final java.util.concurrent.ConcurrentHashMap<java.util.UUID, HexaPreloaded> HEXA_PRELOADED = new java.util.concurrent.ConcurrentHashMap<>();
++    private static final java.util.concurrent.ConcurrentHashMap<java.util.UUID, Long> HEXA_SAVED_AT = new java.util.concurrent.ConcurrentHashMap<>();
++
++    public void hexa$preload(final NameAndId nameAndId) {
++        if (!com.minehx.hexa.ConfigManager.asyncPlayerSaves) {
++            return;
++        }
++        final long startedAt = System.nanoTime();
++        final long expired = startedAt - 120_000_000_000L; // drop preloads of players that never finished joining
++        HEXA_PRELOADED.values().removeIf(entry -> entry.startedAt() < expired);
++        try {
++            HEXA_PRELOADED.put(nameAndId.id(), new HexaPreloaded(startedAt, this.hexa$loadFromDisk(nameAndId)));
++        } catch (final Exception exception) {
++            LOGGER.warn("Failed to preload player data for {}", nameAndId.name(), exception);
++        }
++    }
++    // Hexa end - Preload player data
++
+     public Optional<CompoundTag> load(NameAndId nameAndId) {
++        // Hexa start - Preload player data
++        final HexaPreloaded preloaded = HEXA_PRELOADED.remove(nameAndId.id());
++        if (preloaded != null && HEXA_PENDING.get(nameAndId.id()) == null) {
++            final Long savedAt = HEXA_SAVED_AT.get(nameAndId.id());
++            if (savedAt == null || savedAt < preloaded.startedAt()) {
++                return preloaded.data();
++            }
++        }
++        // Hexa end - Preload player data
+         // Hexa start - Async player data writes: a save still being written is the newest data
+         final CompoundTag hexaPending = HEXA_PENDING.get(nameAndId.id());
+         if (hexaPending != null) {
+             return Optional.of(hexaPending.copy());
+         }
+         // Hexa end - Async player data writes
++        return this.hexa$loadFromDisk(nameAndId);
++    }
++
++    private Optional<CompoundTag> hexa$loadFromDisk(NameAndId nameAndId) { // Hexa - Preload player data
+         Optional<CompoundTag> optional = this.load(nameAndId, ".dat");
+         if (optional.isEmpty()) {
+             this.backup(nameAndId, ".dat");

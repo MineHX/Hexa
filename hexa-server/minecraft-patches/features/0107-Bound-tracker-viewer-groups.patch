@@ -1,0 +1,114 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sat, 12 Dec 2026 02:05:02 -0600
+Subject: [PATCH] Bound tracker viewer groups
+
+Tracking took 20% of p86 mixed60 main thread samples. Bound groups of 64 slots once per tick and preserve exact checks for mixed ranges. Controlled by performance.tracker.bound-viewer-groups.
+
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index 9df3abaf7c92a6fa52e57fe07dd96954f7329f3b..2e57bc44d10adf72d83aa13fa376c4c16b307fa7 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1314,6 +1314,42 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+     }
+     // Hexa end - Find tracker changes by slot
+ 
++    // Hexa start - Bound tracker viewer groups
++    private ViewerBounds[] hexa$viewerBounds = new ViewerBounds[0];
++
++    private static final class ViewerBounds {
++        long active;
++        double minX, maxX, minZ, maxZ, minRangeSq;
++
++        void include(int slot, double x, double z, double rangeSq) {
++            if (this.active == 0L) {
++                this.minX = this.maxX = x;
++                this.minZ = this.maxZ = z;
++                this.minRangeSq = rangeSq;
++            } else {
++                this.minX = Math.min(this.minX, x);
++                this.maxX = Math.max(this.maxX, x);
++                this.minZ = Math.min(this.minZ, z);
++                this.maxZ = Math.max(this.maxZ, z);
++                this.minRangeSq = Math.min(this.minRangeSq, rangeSq);
++            }
++            this.active |= 1L << slot;
++        }
++
++        boolean allNear(double x, double z, double rangeSq) {
++            final double dx = Math.max(this.maxX - x, x - this.minX);
++            final double dz = Math.max(this.maxZ - z, z - this.minZ);
++            return dx * dx + dz * dz <= Math.min(rangeSq, this.minRangeSq);
++        }
++
++        boolean allFar(double x, double z, double rangeSq) {
++            final double dx = Math.max(0.0, Math.max(this.minX - x, x - this.maxX));
++            final double dz = Math.max(0.0, Math.max(this.minZ - z, z - this.maxZ));
++            return dx * dx + dz * dz > rangeSq;
++        }
++    }
++    // Hexa end - Bound tracker viewer groups
++
+     // Copies player positions into arrays indexed by slot, so distance checks don't have to load every viewer.
+     private void hexa$prepareSlots() {
+         for (final ServerPlayer player : this.level.players()) {
+@@ -1327,8 +1363,13 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             // Hexa start - Find tracker changes by slot
+             this.hexa$slotRangeSq = new double[owners.length];
+             this.hexa$spectators = new long[owners.length >>> 6];
++            // Hexa start - Bound tracker viewer groups
++            this.hexa$viewerBounds = new ViewerBounds[owners.length >>> 6];
++            java.util.Arrays.setAll(this.hexa$viewerBounds, index -> new ViewerBounds());
++            // Hexa end - Bound tracker viewer groups
+             // Hexa end - Find tracker changes by slot
+         }
++        for (ViewerBounds bounds : this.hexa$viewerBounds) bounds.active = 0L; // Hexa - Bound tracker viewer groups
+         java.util.Arrays.fill(this.hexa$spectators, 0L); // Hexa - Find tracker changes by slot
+         java.util.Arrays.fill(this.hexa$slotX, Double.NaN); // Hexa - Find crowd sound listeners by slot: not in this world
+         for (final ServerPlayer player : this.level.players()) {
+@@ -1340,6 +1381,11 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                 // Hexa start - Find tracker changes by slot
+                 final double range = this.getPlayerViewDistance(player) * 16;
+                 this.hexa$slotRangeSq[slot] = range * range;
++                // Hexa start - Bound tracker viewer groups
++                if (com.minehx.hexa.ConfigManager.boundViewerGroups) {
++                    this.hexa$viewerBounds[slot >>> 6].include(slot, player.getX(), player.getZ(), range * range);
++                }
++                // Hexa end - Bound tracker viewer groups
+                 if (player.isSpectator()) {
+                     this.hexa$spectators[slot >>> 6] |= 1L << slot;
+                 }
+@@ -2155,15 +2201,25 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             for (int word = 0; word < words; ++word) {
+                 long wanted = sent != null && word < sent.length && word < slotWords ? sent[word] : 0L;
+                 if (wanted != 0L) {
+-                    long near = 0L;
+-                    final int base = word << 6;
+-                    for (int i = 0; i < 64; ++i) {
+-                        final double dx = slotX[base + i] - ex;
+-                        final double dz = slotZ[base + i] - ez;
+-                        final double distanceSq = dx * dx + dz * dz;
+-                        near |= (distanceSq <= rangeSq & distanceSq <= slotRangeSq[base + i] ? 1L : 0L) << i;
++                    // Hexa start - Bound tracker viewer groups
++                    // Only the boundary groups need a distance calculation per viewer.
++                    final ViewerBounds bounds = ChunkMap.this.hexa$viewerBounds[word];
++                    if (bounds.active != 0L && bounds.allNear(ex, ez, rangeSq)) {
++                        wanted &= bounds.active;
++                    } else if (bounds.active != 0L && bounds.allFar(ex, ez, rangeSq)) {
++                        wanted = 0L;
++                    } else {
++                        long near = 0L;
++                        final int base = word << 6;
++                        for (int i = 0; i < 64; ++i) {
++                            final double dx = slotX[base + i] - ex;
++                            final double dz = slotZ[base + i] - ez;
++                            final double distanceSq = dx * dx + dz * dz;
++                            near |= (distanceSq <= rangeSq & distanceSq <= slotRangeSq[base + i] ? 1L : 0L) << i;
++                        }
++                        wanted &= near;
+                     }
+-                    wanted &= near;
++                    // Hexa end - Bound tracker viewer groups
+                     if (self >= 0) {
+                         wanted &= ~ChunkMap.this.hexa$spectators[word]; // spectators don't see players (or only their camera)
+                         if (self >>> 6 == word) {

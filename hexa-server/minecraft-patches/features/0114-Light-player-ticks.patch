@@ -1,0 +1,408 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sat, 12 Dec 2026 03:03:19 -0600
+Subject: [PATCH] Light player ticks
+
+A full player tick looks at the whole player every tick to find that nothing is going on: 0.34 ms of a
+1.18 ms tick with 60 players. Players in that state now get a full tick every 5 (moving) or 10 (standing)
+ticks; the ticks in between only advance the timers. A few cheap checks end that in the same tick when
+anything happens.
+
+Config: performance.players.light-ticks.moving-interval, .idle-interval (1 = off)
+
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index 12ce7bb44bf8bf001c25ffcf21f9f086c2f03ce3..b2302557b285b7f2b6dc36c1acd172cd3c74c514 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -734,6 +734,13 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+         if (this.invulnerableTime > 0) {
+             this.invulnerableTime--;
+         }
++        // Hexa start - Light player ticks
++        if (this.hexa$inLightWindow() && this.getInventory().getTimesChanged() == this.hexa$sentInventory) {
++            this.trackStartFallingPosition();
++            return;
++        }
++        this.hexa$sentInventory = this.getInventory().getTimesChanged();
++        // Hexa end - Light player ticks
+ 
+         // Paper start - Configurable container update tick rate
+         // Hexa - Idle player fast path: an idle player's own inventory is diffed only on its check ticks (clicks
+@@ -903,19 +910,24 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+      * thread. Things that can only be found out during the tick are queued there with ParallelPlayers.defer.
+      */
+     public final boolean hexa$canTickQuietly() {
++        return (this.tickCount + this.getId()) % 20 != 0 && this.hexa$playTime < 19 && this.hurtTime <= 0
++            && !this.lastFoodSaturationZero && this.foodData.hexa$isSteady(this) && this.hexa$canSkipIdleTravel() && this.hexa$nothingHappening(); // statistics can feed scoreboards
++    }
++
++    private boolean hexa$nothingHappening() {
+         if (!this.valid || this.joining || this.isSpectator() || this.getCamera() != this || this.containerMenu != this.inventoryMenu
+             || this.gameMode.hexa$isDigging() || this.sleepCounter > 0 || this.burpDelay > 0 || !this.getCooldowns().hexa$isEmpty()
+-            || (this.tickCount + this.getId()) % 20 == 0 || !com.minehx.hexa.ConfigManager.batchTimeStats // statistics can feed scoreboards
++            || !com.minehx.hexa.ConfigManager.batchTimeStats
+             || this.hexa$waypointDirty && com.minehx.hexa.ConfigManager.locatorBar
+             || !this.getShoulderEntityLeft().isEmpty() || !this.getShoulderEntityRight().isEmpty()) {
+             return false;
+         }
+-        if (this.getHealth() != this.lastSentHealth || this.lastSentFood != this.foodData.getFoodLevel() || this.lastFoodSaturationZero
++        if (this.getHealth() != this.lastSentHealth || this.lastSentFood != this.foodData.getFoodLevel()
+             || this.getHealth() + this.getAbsorptionAmount() != this.lastRecordedHealthAndAbsorption
+             || this.foodData.getFoodLevel() != this.lastRecordedFoodLevel || this.getAirSupply() != this.lastRecordedAirLevel
+             || this.getArmorValue() != this.lastRecordedArmor || this.totalExperience != this.lastRecordedExperience
+             || this.totalExperience != this.lastSentExp || this.experienceLevel != this.lastRecordedLevel || this.oldLevel != this.experienceLevel
+-            || this.maxHealthCache != this.getMaxHealth() || !this.foodData.hexa$isSteady(this) || this.getBukkitEntity().hasClientWorldBorder()) {
++            || this.maxHealthCache != this.getMaxHealth() || this.getBukkitEntity().hasClientWorldBorder()) {
+             return false;
+         }
+         final ServerLevel level = this.level();
+@@ -937,6 +949,128 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+     }
+     // Hexa end - Parallel player ticks
+ 
++    // Hexa start - Light player ticks
++    // A full tick looks at the whole player (inventory, equipment, attributes, fluids, blocks, pose, food) to find that
++    // nothing is going on. After such a tick, the next few only advance the timers, as long as a handful of cheap checks
++    // still say so. Anything that does happen (damage, an effect, a menu, another item in hand, sneaking, entering
++    // water, touching a block that does something, ...) ends that at once, with a full tick in the same tick.
++    private boolean hexa$light;
++    private int hexa$stillFor;
++    private double hexa$lightX, hexa$lightY, hexa$lightZ;
++    private int hexa$boxMinX, hexa$boxMaxX, hexa$boxMinZ, hexa$boxMaxZ;
++    private ItemStack hexa$lightHand = ItemStack.EMPTY;
++    private int hexa$lightInventory, hexa$sentInventory;
++    private byte hexa$lightFlags;
++    private net.minecraft.world.entity.Pose hexa$lightPose;
++
++    private boolean hexa$inLightWindow() {
++        // Full ticks stay on multiples of the interval, which divides 20: much of the full tick runs on every 10th or 20th tick.
++        return this.hexa$light && this.containerMenu == this.inventoryMenu && this.getCamera() == this
++            && this.tickCount % (this.hexa$stillFor >= 20 ? com.minehx.hexa.ConfigManager.lightTicksIdle : com.minehx.hexa.ConfigManager.lightTicksMoving) != 0;
++    }
++
++    /** Called after every full tick: decides whether light ticks may follow. */
++    public final void hexa$planLightTicks() {
++        this.hexa$skippedBodies = 0;
++        this.hexa$light = (com.minehx.hexa.ConfigManager.lightTicksMoving > 1 || com.minehx.hexa.ConfigManager.lightTicksIdle > 1)
++            && !com.minehx.hexa.ConfigManager.locatorBar && !this.getAbilities().flying && !this.isNoGravity() && this.hexa$nothingHappening()
++            && (this.onGround() || !this.onClimbable())
++            && !(this.foodData.needsFood() && this.level().getDifficulty() == net.minecraft.world.Difficulty.PEACEFUL); // fed every 10th tick
++        if (!this.hexa$light) {
++            this.hexa$stillFor = 0;
++            return;
++        }
++        this.hexa$lightHand = this.getInventory().getSelectedItem();
++        this.hexa$lightInventory = this.getInventory().getTimesChanged();
++        this.hexa$lightFlags = this.entityData.get(DATA_SHARED_FLAGS_ID);
++        this.hexa$lightPose = this.getPose();
++        this.hexa$stillFor = this.getX() == this.hexa$lightX && this.getY() == this.hexa$lightY && this.getZ() == this.hexa$lightZ ? this.hexa$stillFor + 1 : 0;
++        this.hexa$rememberBox();
++    }
++
++    private void hexa$rememberBox() {
++        final net.minecraft.world.phys.AABB box = this.getBoundingBox();
++        this.hexa$lightX = this.getX();
++        this.hexa$lightY = this.getY();
++        this.hexa$lightZ = this.getZ();
++        this.hexa$boxMinX = Mth.floor(box.minX);
++        this.hexa$boxMaxX = Mth.floor(box.maxX);
++        this.hexa$boxMinZ = Mth.floor(box.minZ);
++        this.hexa$boxMaxZ = Mth.floor(box.maxZ);
++    }
++
++    /** Whether this tick only has to advance timers. */
++    public final boolean hexa$lightDue() {
++        if (!this.hexa$inLightWindow()) {
++            return false;
++        }
++        if (this.isRemoved() || this.isPassenger() || this.isVehicle() || this.getRemainingFireTicks() > 0
++            || !this.activeEffects.isEmpty() || this.isUsingItem() || this.portalProcess != null || this.portalCooldown > 0
++            || this.gameMode.hexa$isDigging() || !this.getCooldowns().hexa$isEmpty() || this.isSpectator() || this.getAbilities().flying
++            || this.getHealth() != this.lastSentHealth || this.foodData.getFoodLevel() != this.lastSentFood
++            || this.totalExperience != this.lastSentExp || this.experienceLevel != this.oldLevel || this.getTicksFrozen() > 0
++            || this.getInventory().getSelectedItem() != this.hexa$lightHand || this.getInventory().getTimesChanged() != this.hexa$lightInventory
++            || this.entityData.get(DATA_SHARED_FLAGS_ID) != this.hexa$lightFlags || this.getPose() != this.hexa$lightPose) {
++            return false;
++        }
++        if (this.getX() == this.hexa$lightX && this.getY() == this.hexa$lightY && this.getZ() == this.hexa$lightZ) {
++            ++this.hexa$stillFor;
++            return true;
++        }
++        this.hexa$stillFor = 0;
++        // Still over the same blocks as at the last look? Then those have not changed within a few ticks.
++        final net.minecraft.world.phys.AABB box = this.getBoundingBox();
++        if (this.getY() != this.hexa$lightY || this.hexa$recordedMovements() > 1
++            || Mth.floor(box.minX) != this.hexa$boxMinX || Mth.floor(box.maxX) != this.hexa$boxMaxX
++            || Mth.floor(box.minZ) != this.hexa$boxMinZ || Mth.floor(box.maxZ) != this.hexa$boxMaxZ) {
++            if (!this.hexa$touchedOnlyInertBlocks()) {
++                return false;
++            }
++            this.hexa$rememberBox();
++        }
++        return this.onGround() || !this.onClimbable();
++    }
++
++    // The client decides where the player is. The motion the server keeps for it only matters to knockback and mace hits:
++    // gravity and drag in the air, friction on the ground.
++    private void hexa$lightMotion() {
++        final net.minecraft.world.phys.Vec3 motion = this.getDeltaMovement();
++        if (!this.onGround()) {
++            this.setDeltaMovement(new net.minecraft.world.phys.Vec3(hexa$drag(motion.x, 0.91F), (motion.y - this.getGravity()) * 0.98F, hexa$drag(motion.z, 0.91F)));
++        } else if (motion.x != 0.0 || motion.z != 0.0 || motion.y < -0.1 || motion.y > 0.0) {
++            this.setDeltaMovement(new net.minecraft.world.phys.Vec3(hexa$drag(motion.x, 0.6F * 0.91F), -this.getGravity() * 0.98F, hexa$drag(motion.z, 0.6F * 0.91F)));
++        }
++    }
++
++    private static double hexa$drag(final double motion, final float drag) {
++        return Math.abs(motion) < 0.003 ? 0.0 : motion * drag;
++    }
++
++    /** The part of the tick that counts. Everything else is the same as in the last full tick. */
++    public final void hexa$lightBody() {
++        ++this.hexa$skippedBodies;
++        this.computeSpeed();
++        this.hexa$skipBlockEffects(); // only inert blocks were touched
++        this.hexa$lightMotion();
++        ++this.attackStrengthTicker;
++        ++this.itemSwapTicker;
++        if (this.hurtTime > 0) --this.hurtTime;
++        if (this.takeXpDelay > 0) --this.takeXpDelay;
++        if (this.jumpTriggerTime > 0) --this.jumpTriggerTime;
++        if (this.currentImpulseContextResetGraceTime > 0) --this.currentImpulseContextResetGraceTime;
++        if (this.boardingCooldown > 0) --this.boardingCooldown;
++        if (this.lastHurtByPlayerMemoryTime > 0) --this.lastHurtByPlayerMemoryTime;
++        if (this.swinging) this.updateSwingTime();
++        this.yHeadRot = this.getYRot();
++        if (!this.foodData.hexa$isIdle(this)) this.foodData.tick(this);
++        this.hexa$pickupScan();
++        ++this.hexa$playTime;
++        ++this.hexa$sinceDeath;
++        ++this.hexa$sinceRest;
++        if (this.isDiscrete()) ++this.hexa$crouchTime;
++    }
++    // Hexa end - Light player ticks
++
+     public void doTick() {
+         this.hexa$flushWaypoints(); // Hexa - Throttle player waypoint updates
+         try {
+@@ -954,7 +1088,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+                     if (this.isAlive()) this.hexa$sinceDeath++;
+                     if (this.isDiscrete()) this.hexa$crouchTime++;
+                     if (!this.isSleeping()) this.hexa$sinceRest++;
+-                    if ((this.tickCount + this.getId()) % 20 == 0) this.hexa$flushTimeStats();
++                    if ((this.tickCount + this.getId()) % 20 == 0 || this.hexa$playTime >= 20) this.hexa$flushTimeStats(); // Hexa - Light player ticks
+                 } else {
+                 // Hexa end - Batched time statistics
+                 this.awardStat(Stats.PLAY_TIME);
+diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+index 18613c8fe14416fdbaddc686562a6b8ca2d3cba6..b0d3ff915a400a609f100a8b665c14c371da9de7 100644
+--- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+@@ -392,7 +392,7 @@ public class ServerGamePacketListenerImpl
+     /** Runs this tick's player body now if it only concerns the player itself. May run on a worker thread. */
+     public final boolean hexa$tickQuietly() {
+         if (this.processedDisconnect || this.waitingForSwitchToConfig || this.waitingForRespawn || this.clientLoadedTimeoutTimer > 0
+-            || !this.connection.hexa$canTickPlayerOnWorldThread(this) || !this.player.hexa$canTickQuietly()) {
++            || !this.connection.hexa$canTickPlayerOnWorldThread(this) || this.player.hexa$lightDue() || !this.player.hexa$canTickQuietly()) { // Hexa - Light player ticks: cheaper than handing it to a worker
+             return false;
+         }
+         this.hexa$worldBodyTick = MinecraftServer.currentTick;
+@@ -439,8 +439,16 @@ public class ServerGamePacketListenerImpl
+         this.player.xo = this.player.getX();
+         this.player.yo = this.player.getY();
+         this.player.zo = this.player.getZ();
++        // Hexa start - Light player ticks
++        final boolean settled = !this.processedDisconnect && !this.waitingForSwitchToConfig && !this.waitingForRespawn && this.clientLoadedTimeoutTimer <= 0;
++        if (settled && this.player.hexa$lightDue()) {
++            this.player.hexa$lightBody();
++            return;
++        }
++        // Hexa end - Light player ticks
+         this.player.doTick();
+         this.player.absSnapTo(this.firstGoodX, this.firstGoodY, this.firstGoodZ, this.player.getYRot(), this.player.getXRot());
++        this.player.hexa$planLightTicks(); // Hexa - Light player ticks
+     }
+ 
+     private boolean tickPlayer() {
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index 7240e867740f20e0ac2dab2dd6f4deca009f9608..1717df02c1e0102ef9fc51e39cda5cddda7cb848 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -1399,6 +1399,8 @@ public abstract class Entity implements SyncedDataHolder, DebugValueSource, Name
+     }
+     // Hexa end - Parallel player ticks
+ 
++    protected final int hexa$recordedMovements() { return this.movementThisTick.size(); } // Hexa - Light player ticks
++
+     protected void hexa$skipBlockEffects() {
+         this.movementThisTick.clear();
+     }
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index beac1163eb601c2a60297f569d665f765bd04cae..eaa5628c5261310e9de92171d3825e13b4472de6 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -3609,11 +3609,11 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+     // Hexa start - Parallel player ticks
+     /** The checks of {@code ServerPlayer.hexa$canTickQuietly} that need this class. */
+     protected final boolean hexa$isQuiet() {
+-        if (!this.isAlive() || this.isRemoved() || this.firstTick || this.hurtTime > 0 || this.isOnFire() || this.isFreezing() || this.isInPowderSnow
++        if (!this.isAlive() || this.isRemoved() || this.firstTick || this.isOnFire() || this.isFreezing() || this.isInPowderSnow
+             || this.isInLiquid() || this.isPassenger() || this.isVehicle() || this.isSleeping() || this.isUsingItem() || this.isFallFlying()
+             || this.isSwimming() || this.portalProcess != null || this.autoSpinAttackTicks > 0 || this.getArrowCount() > 0 || this.getStingerCount() > 0
+             || this.getAirSupply() != this.getMaxAirSupply() || !this.activeEffects.isEmpty() || this.combatTracker.takingDamage && this.tickCount % 20 == 0
+-            || !this.hexa$canSkipIdleTravel(new Vec3(this.xxa, this.yya, this.zza))) {
++            || this.xxa != 0.0F || this.yya != 0.0F || this.zza != 0.0F || this.jumping) {
+             return false;
+         }
+         for (final EquipmentSlot slot : EquipmentSlot.VALUES) {
+@@ -3873,7 +3873,8 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         }
+ 
+         final boolean hexaIdle = this.hexa$idleTick(); // Hexa - Idle player fast path
+-        if (hexaIdle || this instanceof ServerPlayer && com.minehx.hexa.ParallelPlayers.active()) this.hexa$skipBlockEffects(); else // Hexa - Idle player fast path // Hexa - Parallel player ticks: these players only touched inert blocks
++        if (hexaIdle || this instanceof ServerPlayer && (com.minehx.hexa.ParallelPlayers.active()
++            || com.minehx.hexa.ConfigManager.lightTicksMoving > 1 && !this.isOnFire() && !this.isFreezing() && this.hexa$touchedOnlyInertBlocks())) this.hexa$skipBlockEffects(); else // Hexa - Idle player fast path // Hexa - Parallel player ticks: these players only touched inert blocks
+         if (!this.level().isClientSide() || this.isLocalInstanceAuthoritative()) {
+             this.applyEffectsFromBlocks();
+         }
+@@ -4050,6 +4051,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+     // block the hitbox touches has no entityInside behaviour and the block below has no stepOn behaviour (portals,
+     // fire, berry bushes, cobwebs, plates, magma etc. always keep the per-tick check). Pushing stays symmetric: a
+     // moving neighbour's own push still applies to both entities.
++    protected int hexa$skippedBodies; // Hexa - Light player ticks: light ticks since the last full one
+     private int hexa$stillTicks;
+     private int hexa$idleCheckedTick = -1;
+     private boolean hexa$idleResult;
+@@ -4073,7 +4075,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+             this.hexa$stillTicks = 0;
+             return false;
+         }
+-        if (++this.hexa$stillTicks < 20 || (this.tickCount + this.getId()) % interval == 0) {
++        if (++this.hexa$stillTicks < 20 || (this.tickCount + this.getId()) % interval == 0 || this.hexa$skippedBodies > 0) { // Hexa - Light player ticks: a full tick after light ones checks everything
+             return false;
+         }
+         if (this.isInLiquid() || this.isOnFire() || this.isInPowderSnow || this.getTicksFrozen() > 0 || this.hurtTime > 0
+@@ -4122,13 +4124,17 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+             && !player.getAbilities().flying && !player.isSwimming() && !player.isSleeping() && !player.isSpectator();
+     }
+ 
++    protected final boolean hexa$canSkipIdleTravel() {
++        return this.hexa$canSkipIdleTravel(Vec3.ZERO);
++    }
++
+     private boolean hexa$canSkipIdleTravel(final Vec3 input) {
+         if (!com.minehx.hexa.ConfigManager.skipIdleTravel || !(this instanceof Mob || this.hexa$isIdlePlayerCandidate()) || !this.onGround()
+             || input.x != 0.0 || input.y != 0.0 || input.z != 0.0 || this.jumping) {
+             return false;
+         }
+         final Vec3 motion = this.getDeltaMovement();
+-        if (motion.x != 0.0 || motion.z != 0.0 || motion.y > 0.0
++        if (motion.x != 0.0 || motion.z != 0.0 || motion.y > 0.0 || motion.y < -0.1 // just landed: travel ends the fall
+             || this.isInLiquid() || this.isPassenger() || this.isVehicle() || this.isFallFlying() || this.isNoGravity()
+             || !this.activeEffects.isEmpty() || this.hurtTime > 0) {
+             return false;
+diff --git a/net/minecraft/world/entity/player/Inventory.java b/net/minecraft/world/entity/player/Inventory.java
+index 41e59f3739945ca7f6ab710c993b5c0f15fcd529..bc05a81eb12c4a6cd0cff72afc08cc287cb61ca4 100644
+--- a/net/minecraft/world/entity/player/Inventory.java
++++ b/net/minecraft/world/entity/player/Inventory.java
+@@ -322,6 +322,7 @@ public class Inventory implements Container, Nameable {
+         } else {
+             count -= min;
+             item.grow(min);
++            ++this.timesChanged; // Hexa - Light player ticks: noticed and sent at once
+             item.setPopTime(5);
+             return count;
+         }
+@@ -434,6 +435,7 @@ public class Inventory implements Container, Nameable {
+ 
+     @Override
+     public ItemStack removeItem(int index, int count) {
++        ++this.timesChanged; // Hexa - Light player ticks: noticed and sent at once
+         if (index < this.items.size()) {
+             return ContainerHelper.removeItem(this.items, index, count);
+         } else {
+@@ -450,6 +452,7 @@ public class Inventory implements Container, Nameable {
+     }
+ 
+     public void removeItem(ItemStack stack) {
++        ++this.timesChanged; // Hexa - Light player ticks: noticed and sent at once
+         for (int i = 0; i < this.items.size(); i++) {
+             if (this.items.get(i) == stack) {
+                 this.items.set(i, ItemStack.EMPTY);
+@@ -468,6 +471,7 @@ public class Inventory implements Container, Nameable {
+ 
+     @Override
+     public ItemStack removeItemNoUpdate(int index) {
++        ++this.timesChanged; // Hexa - Light player ticks: noticed and sent at once
+         if (index < this.items.size()) {
+             ItemStack itemStack = this.items.get(index);
+             this.items.set(index, ItemStack.EMPTY);
+@@ -480,6 +484,7 @@ public class Inventory implements Container, Nameable {
+ 
+     @Override
+     public void setItem(int index, ItemStack stack) {
++        ++this.timesChanged; // Hexa - Light player ticks: noticed and sent at once
+         if (index < this.items.size()) {
+             this.items.set(index, stack);
+         }
+@@ -612,6 +617,7 @@ public class Inventory implements Container, Nameable {
+ 
+     @Override
+     public void clearContent() {
++        ++this.timesChanged; // Hexa - Light player ticks: noticed and sent at once
+         this.items.clear();
+         this.equipment.clear();
+     }
+diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
+index 14f0fd3ba3a158bb23a8a64517e80ee7e2ff2732..d6163d84156514c16f976e8a249193e32dfbb3af 100644
+--- a/net/minecraft/world/entity/player/Player.java
++++ b/net/minecraft/world/entity/player/Player.java
+@@ -179,7 +179,7 @@ public abstract class Player extends Avatar implements ContainerUser {
+     public @Nullable Vec3 currentImpulseImpactPos;
+     public @Nullable Entity currentExplosionCause;
+     private boolean ignoreFallDamageFromCurrentImpulse = false;
+-    private int currentImpulseContextResetGraceTime = 0;
++    protected int currentImpulseContextResetGraceTime = 0;
+     public boolean affectsSpawning = true; // Paper - Affects Spawning API
+     public net.kyori.adventure.util.TriState flyingFallDamage = net.kyori.adventure.util.TriState.NOT_SET; // Paper - flying fall damage
+     public int burpDelay = 0; // Purpur - Burp delay
+@@ -543,6 +543,12 @@ public abstract class Player extends Avatar implements ContainerUser {
+         this.updateSwingTime();
+         this.yHeadRot = this.getYRot();
+         this.setSpeed((float)this.getAttributeValue(Attributes.MOVEMENT_SPEED));
++        this.hexa$pickupScan(); // Hexa - Light player ticks: light ticks scan as well
++
++        this.handleShoulderEntities();
++    }
++
++    protected final void hexa$pickupScan() {
+         // Hexa - Staggered pickup scans: the touch scan (items, xp, arrows) queried every entity around every player
+         // every tick; in crowds that is mostly other players. Scan every N ticks, staggered per player.
+         final int hexaPickup = com.minehx.hexa.ConfigManager.pickupInterval;
+@@ -562,8 +568,6 @@ public abstract class Player extends Avatar implements ContainerUser {
+                 this.hexa$touchAll(entities);
+             }
+         }
+-
+-        this.handleShoulderEntities();
+     }
+ 
+     private void hexa$touchAll(final List<Entity> entities) {
+diff --git a/net/minecraft/world/food/FoodData.java b/net/minecraft/world/food/FoodData.java
+index 26291fdb6b63ea01eee87857442b1d4dff6a3801..efeaf1c4b18ff92a5675697cd4f5bd603d08b000 100644
+--- a/net/minecraft/world/food/FoodData.java
++++ b/net/minecraft/world/food/FoodData.java
+@@ -56,6 +56,13 @@ public class FoodData {
+     }
+     // Hexa end - Parallel player ticks
+ 
++    // Hexa start - Light player ticks
++    /** Whether {@link #tick} has nothing to count or change. */
++    public boolean hexa$isIdle(final ServerPlayer player) {
++        return this.exhaustionLevel <= 4.0F && this.foodLevel > 0 && !player.isHurt();
++    }
++    // Hexa end - Light player ticks
++
+     public void tick(ServerPlayer player) {
+         ServerLevel serverLevel = player.level();
+         Difficulty difficulty = serverLevel.getDifficulty();

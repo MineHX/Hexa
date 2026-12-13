@@ -1,0 +1,76 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 14:26:07 -0600
+Subject: [PATCH] Fast entity broadcast
+
+
+diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
+index aa2a1a932ad784dbc8958b11e7e1e1caefb89e8f..fd4f09e27c58122a70e29911f8fd36178a41cb12 100644
+--- a/net/minecraft/network/Connection.java
++++ b/net/minecraft/network/Connection.java
+@@ -465,6 +465,20 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+         return !this.hexa$outbox.isEmpty();
+     }
+ 
++    // Hexa start - Fast entity broadcast
++    // Main thread, game protocol, nothing queued ahead: the packet goes straight into the outbox, exactly where
++    // send() would put it for these packet types. Otherwise returns false and the caller uses send().
++    public boolean hexa$fastSend(final Packet<?> packet) {
++        if (this.isPending || this.channel == null || !this.channel.isOpen() || this.packetListener == null
++            || this.packetListener.protocol() != ConnectionProtocol.PLAY || !this.pendingActions.isEmpty()) {
++            return false;
++        }
++        this.sentPackets++;
++        this.hexa$outbox.add(new HexaQueued(packet, null));
++        return true;
++    }
++    // Hexa end - Fast entity broadcast
++
+     private void hexa$drainOutbox(final boolean flush) {
+         final java.util.ArrayList<HexaQueued> batch = this.hexa$outbox;
+         if (batch.isEmpty()) {
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index f69e98bced6a19186c3c0dc99a87d1ee96e4d5cf..e3366984b83360c58c403ee4fe7e9aab682dbca0 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1549,6 +1549,18 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+ 
+         @Override
+         public void sendToTrackingPlayers(Packet<? super ClientGamePacketListener> packet) {
++            // Hexa start - Fast entity broadcast
++            if (!this.seenBy.isEmpty() && com.minehx.hexa.network.HexaBuffer.canFastBroadcast(packet)) {
++                for (ServerPlayerConnection serverPlayerConnection : this.seenBy) {
++                    if (serverPlayerConnection instanceof net.minecraft.server.network.ServerCommonPacketListenerImpl listener) {
++                        listener.hexa$broadcastSend(packet);
++                    } else {
++                        serverPlayerConnection.send(packet);
++                    }
++                }
++                return;
++            }
++            // Hexa end - Fast entity broadcast
+             for (ServerPlayerConnection serverPlayerConnection : this.seenBy) {
+                 serverPlayerConnection.send(packet);
+             }
+diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+index 2b1f4d9dbbe3eb52a89d8260c8a3fc101d74e36c..12d90f9b2e0bf18f5cfb2662f0aa998e75add297 100644
+--- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+@@ -356,6 +356,17 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+         this.send(packet, null);
+     }
+ 
++    // Hexa start - Fast entity broadcast
++    public final void hexa$broadcastSend(final Packet<?> packet) {
++        if (this.processedDisconnect) {
++            return;
++        }
++        if (this.hexaBuffer == null || !this.hexaBuffer.hexa$fastQueue(packet)) {
++            this.send(packet, null);
++        }
++    }
++    // Hexa end - Fast entity broadcast
++
+     public void send(Packet<?> packet, @Nullable ChannelFutureListener  sendListener) {
+         if (packet == null || this.processedDisconnect) return;
+ 

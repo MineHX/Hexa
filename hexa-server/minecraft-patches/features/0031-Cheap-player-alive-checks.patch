@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 13:34:24 -0600
+Subject: [PATCH] Cheap player alive checks
+
+
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index 3c2e0112548adc0d36785f34f67fa5b6f03a431e..e87746e0731bb575554870c2f0975b679e563742 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -841,6 +841,17 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+ 
+     // Hexa start - Throttle player waypoint updates
+     public boolean hexa$waypointDirty;
++    // Hexa start - Cheap player alive checks
++    // The real (unscaled) health lives on the CraftPlayer; isAlive() is called for every player by targeting,
++    // activation and selectors, and each call chased the Bukkit wrapper. Mirror its sign here: LivingEntity.setHealth
++    // is the only writer of the real health, and setMaxHealth only lowers it to a positive cap.
++    public boolean hexa$healthPositive = true;
++
++    @Override
++    protected boolean hexa$hasHealth() {
++        return com.minehx.hexa.ConfigManager.cheapEntityChecks ? this.hexa$healthPositive : super.hexa$hasHealth();
++    }
++    // Hexa end - Cheap player alive checks
+ 
+     private void hexa$flushWaypoints() {
+         if (!this.hexa$waypointDirty || !com.minehx.hexa.ConfigManager.locatorBar || this.isRemoved() || this.connection == null
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index f3cd77c72f6f5da632524fa5562f34b4a68c7d3b..630b211345abf045e0c4e7d68cecce30a0945f1d 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -1452,6 +1452,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+             } else {
+                 player.setRealHealth(health);
+             }
++            ((ServerPlayer) this).hexa$healthPositive = player.getHealth() > 0.0D; // Hexa - Cheap player alive checks
+ 
+             player.updateScaledHealth(false);
+             return;
+@@ -2289,7 +2290,12 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+ 
+     @Override
+     public boolean isAlive() {
+-        return !this.isRemoved() && this.getHealth() > 0.0F && !this.dead; // Paper - Check this.dead
++        return !this.isRemoved() && this.hexa$hasHealth() && !this.dead; // Paper - Check this.dead // Hexa - Cheap player alive checks
++    }
++
++    // Hexa start - Cheap player alive checks
++    protected boolean hexa$hasHealth() {
++        return this.getHealth() > 0.0F;
+     }
+ 
+     public boolean isLookingAtMe(LivingEntity entity, double tolerance, boolean scaleByDistance, boolean visual, double... yValues) {

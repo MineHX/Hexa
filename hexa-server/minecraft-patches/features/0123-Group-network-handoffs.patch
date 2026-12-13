@@ -1,0 +1,133 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sat, 12 Dec 2026 05:20:17 -0600
+Subject: [PATCH] Group network handoffs
+
+Every player's batch of packets became its own event loop task, which usually also woke the network thread. While the
+server ticks its connections, the batches are now collected per event loop and handed over as one task at the end.
+Anything else the main thread gives to an event loop meanwhile hands over the collected batches first, so the order of
+packets stays the same.
+
+Config: performance.network.group-handoffs
+
+diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
+index c1fb57c8d4e652444d0bb1d099370166587ed127..628ea2727bfa9210f51359d05db152c1170c5adb 100644
+--- a/net/minecraft/network/Connection.java
++++ b/net/minecraft/network/Connection.java
+@@ -353,6 +353,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+                 outboundConfigurationTask = outboundConfigurationTask.andThen(ctx -> ctx.pipeline().addAfter("encoder", "unbundler", packetBundleUnpacker));
+             }
+ 
++            hexa$dispatchHandoffs(); // Hexa - Group network handoffs
+             boolean flag = protocolInfo.id() == ConnectionProtocol.LOGIN;
+             syncAfterConfigurationChange(this.channel.writeAndFlush(outboundConfigurationTask.andThen(ctx -> this.sendLoginDisconnect = flag)));
+         }
+@@ -526,7 +527,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+         } else {
+             this.hexa$outbox = new java.util.ArrayList<>(capacity);
+         }
+-        this.channel.eventLoop().execute(() -> {
++        this.hexa$handOff(() -> { // Hexa - Group network handoffs
+             try {
+                 for (int i = 0, len = batch.size(); i < len; ++i) {
+                     final Object queued = batch.get(i);
+@@ -551,6 +552,53 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+     }
+     // Hexa end - Main thread network outbox
+ 
++    // Hexa start - Group network handoffs
++    // Every player's batch used to wake its event loop on its own. While the server ticks its connections, batches are
++    // collected per event loop and handed over together at the end. Whatever else the main thread gives to an event loop
++    // in the meantime hands over the collected batches first, so nothing gets ahead of them.
++    private static boolean hexa$grouping;
++    private static final java.util.IdentityHashMap<io.netty.channel.EventLoop, java.util.ArrayList<Runnable>> HEXA_HANDOFFS = new java.util.IdentityHashMap<>();
++
++    public static void hexa$startHandoffs() {
++        hexa$grouping = com.minehx.hexa.ConfigManager.groupNetworkHandoffs;
++    }
++
++    public static void hexa$endHandoffs() {
++        hexa$grouping = false;
++        hexa$dispatchHandoffs();
++    }
++
++    private static void hexa$dispatchHandoffs() {
++        if (HEXA_HANDOFFS.isEmpty() || !io.papermc.paper.util.MCUtil.isMainThread()) {
++            return;
++        }
++        for (final java.util.Map.Entry<io.netty.channel.EventLoop, java.util.ArrayList<Runnable>> entry : HEXA_HANDOFFS.entrySet()) {
++            final java.util.ArrayList<Runnable> tasks = entry.getValue();
++            entry.getKey().execute(() -> {
++                for (int i = 0, len = tasks.size(); i < len; ++i) {
++                    try {
++                        tasks.get(i).run();
++                    } catch (final Throwable throwable) {
++                        LOGGER.warn("Failed to send a batch of packets", throwable);
++                    }
++                }
++            });
++        }
++        HEXA_HANDOFFS.clear();
++    }
++
++    private void hexa$handOff(final Runnable task) {
++        if (io.papermc.paper.util.MCUtil.isMainThread()) {
++            if (hexa$grouping && this.packetListener instanceof net.minecraft.server.network.ServerGamePacketListenerImpl) {
++                HEXA_HANDOFFS.computeIfAbsent(this.channel.eventLoop(), loop -> new java.util.ArrayList<>()).add(task);
++                return;
++            }
++            hexa$dispatchHandoffs();
++        }
++        this.channel.eventLoop().execute(task);
++    }
++    // Hexa end - Group network handoffs
++
+     // Hexa start - Shared broadcast frames
+     // Event loop only. Copies this viewer's already encoded frames into one buffer and writes it where the frame
+     // encoder would have (so encryption still applies).
+@@ -651,7 +699,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+             }
+         // Hexa end - Main thread network outbox
+         } else {
+-            this.channel.eventLoop().execute(() -> this.doSendPacket(packet, sendListener, flush));
++            this.hexa$handOff(() -> this.doSendPacket(packet, sendListener, flush)); // Hexa - Group network handoffs
+             if (!flush) this.hexa$unflushed = true; // Hexa - Tracker and connection looks on turn
+         }
+     }
+@@ -705,7 +753,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+         if (this.channel.eventLoop().inEventLoop()) {
+             this.channel.flush();
+         } else {
+-            this.channel.eventLoop().execute(() -> this.channel.flush());
++            this.hexa$handOff(() -> this.channel.flush()); // Hexa - Group network handoffs
+         }
+     }
+ 
+@@ -852,6 +900,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+ 
+         if (this.isConnected()) {
+             if (io.papermc.paper.util.MCUtil.isMainThread()) this.hexa$drainOutbox(true); // Hexa - Main thread network outbox
++            hexa$dispatchHandoffs(); // Hexa - Group network handoffs
+             this.channel.close(); // We can't wait as this may be called from an event loop.
+             this.disconnectionDetails = disconnectionDetails;
+         }
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index 02f11c9fc3337da1a2f5a86693bea7a7b6807d98..70a547e4a61e18d9bc0588e2d8287552c52731c9 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -1926,7 +1926,14 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+             com.minehx.hexa.ParallelPlayers.tick(this.playerList.getPlayers());
+         }
+         // Hexa end - Parallel player ticks
+-        this.tickConnection();
++        // Hexa start - Group network handoffs
++        net.minecraft.network.Connection.hexa$startHandoffs();
++        try {
++            this.tickConnection();
++        } finally {
++            net.minecraft.network.Connection.hexa$endHandoffs();
++        }
++        // Hexa end - Group network handoffs
+         profilerFiller.popPush("players");
+         this.playerList.tick();
+         profilerFiller.popPush("debugSubscribers");

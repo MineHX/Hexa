@@ -1,16 +1,16 @@
-Contributing to Pulse
+Contributing to Hexa
 ==========================
-Pulse is happy you're willing to contribute to our projects. We are usually
+Hexa is happy you're willing to contribute to our projects. We are usually
 very lenient with all submitted PRs, but there are still some guidelines you
 can follow to make the approval process go more smoothly.
 
 ## Use a Personal Fork and not an Organization
 
-Pulse will routinely modify your PR, whether it's a quick rebase or to take care
+Hexa will routinely modify your PR, whether it's a quick rebase or to take care
 of any minor nitpicks we might have. Often, it's better for us to solve these
 problems for you than make you go back and forth trying to fix them yourself.
 
-Unfortunately, if you use an organization for your PR, it prevents Pulse from
+Unfortunately, if you use an organization for your PR, it prevents Hexa from
 modifying it. To avoid this, please do not use repositories on organizations
 for PRs.
 
@@ -23,7 +23,7 @@ you will most likely use this for WSL), `homebrew` (macOS / Linux), and more:
 - `git` (package `git` everywhere);
 - A Java 21 or later JDK (packages vary, use Google/DuckDuckGo/etc.).
     - [Adoptium](https://adoptium.net/) has builds for most operating systems.
-    - Pulse requires JDK 21 to build, however, makes use of Gradle's
+    - Hexa requires JDK 21 to build, however, makes use of Gradle's
       [Toolchains](https://docs.gradle.org/current/userguide/toolchains.html)
       feature to allow building with only JRE 11 or later installed. (Gradle will
       automatically provision JDK 21 for compilation if it cannot find an existing
@@ -45,19 +45,19 @@ javac 21.0.5
 
 ## Understanding Patches
 
-Unlike the Pulse API and its implementation, modifications to Paper and Minecraft source files
+Unlike the Hexa API and its implementation, modifications to Paper and Minecraft source files
 are done through patches. These patches/extensions are split into three different sets of two
 categories, which are formatted like so:
 
-Under `pulse-api`:
+Under `hexa-api`:
 
 - `paper-patches` (applies to the `paper-server/` git repo)
     - `sources`: Per-file patches to Paper API classes;
     - `features`: Larger feature patches that modify multiple Paper API classes.
 
-Under `pulse-server`:
+Under `hexa-server`:
 
-- `minecraft-patches` (applies to the `pulse-server//` git repo)
+- `minecraft-patches` (applies to the `hexa-server//` git repo)
     - `sources`: Per-file patches to Minecraft classes;
     - `resources`: Per-file patches to Minecraft data files;
     - `features`: Larger feature patches that modify multiple classes.
@@ -77,11 +77,11 @@ Assuming you have already forked the repository:
 1. Clone your fork to your local machine;
 2. Type `./gradlew applyAllPatches` in a terminal to apply the patches to both paper and minecraft classes.
    On Windows, remove `./` from the beginning of `gradlew` commands;
-3. cd into `pulse-server` for server changes, `pulse-api` for API changes,
+3. cd into `hexa-server` for server changes, `hexa-api` for API changes,
    `upstream/paper/paper-api` for Paper API changes, `upstream/paper/paper-server` for Paper Server changes,
    `upstream/purpur/purpur-api` for Purpur API changes. and `upstream/purpur/purpur-server` for Purpur Server changes,
 
-`pulse-server/src/minecraft/java` and `pulse-server/src/minecraft/java/resources` are not git repositories in the traditional sense.
+`hexa-server/src/minecraft/java` and `hexa-server/src/minecraft/java/resources` are not git repositories in the traditional sense.
 Its initial commits are the decompiled and deobfuscated Minecraft source and resource files. The per-file
 patches are applied on top of these files as a single, large commit, which is then followed
 by the individual feature-patch commits. `upstream/paper/paper-api/` and `upstream/paper/paper-server/`
@@ -107,7 +107,7 @@ Some additional useful tasks are listed below:
 - `./gradlew applyAllServerFilePatches` - Applies all Minecraft and upstream server file patches (equivalent to `applyMinecraftFilePatches applyServerFilePatches`)
 - `./gradlew applyAllServerPatches` - Applies all Minecraft and upstream server patches (equivalent to `applyMinecraftPatches applyServerPatches`)
 
-- `./gradlew rebuildPaperSingleFilePatches` - Fixups and rebuilds all paper single-file patches. This is how you'd make changes to the `build.gradle.kts` files located under `pulse-api` and `pulse-server`
+- `./gradlew rebuildPaperSingleFilePatches` - Fixups and rebuilds all paper single-file patches. This is how you'd make changes to the `build.gradle.kts` files located under `hexa-api` and `hexa-server`
 
 ## Modifying (per-file) patches
 
@@ -136,7 +136,7 @@ edit it using `git rebase`.
       learn, enter `:q!` and press enter. Before redoing this step, do
       `export EDITOR=nano` for an easier editor to use.
 1. Replace `pick` with `edit` for the commit/patch you want to modify (in this
-   case the very first commit, `pulse File Patches`), and
+   case the very first commit, `hexa File Patches`), and
    "save" the changes;
 1. Make the changes you want to make to the patch;
 1. Run `git add .` to add your changes;
@@ -148,7 +148,7 @@ edit it using `git rebase`.
 
 Feature patches are exclusively used for large-scale changes that are hard to
 track and maintain and that can be optionally dropped, such as the more involved
-optimizations we have. This makes it easier to update Pulse during Minecraft updates,
+optimizations we have. This makes it easier to update Hexa during Minecraft updates,
 since we can temporarily drop these patches and reapply them later.
 
 There is only a very small chance that you will have to use this system, but adding
@@ -159,7 +159,7 @@ such patches is very simple:
 1. Run `git commit` with the desired patch message;
 1. Run `./gradlew rebuild[project]FeaturePatches` in the root directory.
 
-Your commit will be converted into a patch that you can then PR into Pulse.
+Your commit will be converted into a patch that you can then PR into Hexa.
 
 > ❗ Please note that if you have some specific implementation detail you'd like
 > to document, you should do so in the patch message *or* in comments.
@@ -207,7 +207,7 @@ fixup method.
 ## Rebasing PRs
 
 Steps to rebase a PR to include the latest changes from `main`.  
-These steps assume the `origin` remote is your fork of this repository and `upstream` is the official PulseMC repository.
+These steps assume the `origin` remote is your fork of this repository and `upstream` is the official MineHX/Hexa repository.
 
 1. Fetch the latest changes from upstream's main: `git fetch upstream`.
 1. Checkout your feature/fix branch and rebase on main: `git switch patch-branch && git rebase upstream/main`.
@@ -225,7 +225,7 @@ These steps assume the `origin` remote is your fork of this repository and `upst
 We'll accept changes that make sense. You should be able to justify their
 existence, along with any maintenance costs that come with them. Using
 [obfuscation helpers](#obfuscation-helpers) aids in the maintenance costs.
-Remember that these changes will affect everyone who runs Pulse, not just you
+Remember that these changes will affect everyone who runs Hexa, not just you
 and your server.
 
 While we will fix minor formatting issues, you should stick to the guide below
@@ -238,31 +238,31 @@ API and API-implementation contain a lot of these too, but they are no longer
 required.
 
 - You need to add a comment with a short and identifiable description of the patch:
-  `// Pulse start - <COMMIT DESCRIPTION>`
+  `// Hexa start - <COMMIT DESCRIPTION>`
     - The comments should generally be about the reason the change was made, what
       it was before, or what the change is.
     - After the general commit description, you can add additional information either
       after a `;` or in the next line.
-- Multi-line changes start with `// Pulse start - <COMMIT DESCRIPTION>` and end
-  with `// Pulse end - <COMMIT DESCRIPTION>`.
-- One-line changes should have `// Pulse - <COMMIT DESCRIPTION>` at the end of the line.
+- Multi-line changes start with `// Hexa start - <COMMIT DESCRIPTION>` and end
+  with `// Hexa end - <COMMIT DESCRIPTION>`.
+- One-line changes should have `// Hexa - <COMMIT DESCRIPTION>` at the end of the line.
 
 > [!NOTE]
 > These comments are incredibly important to be able to keep track of changes
 > across files and to remember what they are for, even a decade into the future.
 
-Here's an example of how to mark changes by Pulse:
+Here's an example of how to mark changes by Hexa:
 
 ```java
-entity.getWorld().dontBeStupid(); // Pulse - Move away from beStupid()
+entity.getWorld().dontBeStupid(); // Hexa - Move away from beStupid()
 entity.getFriends().forEach(Entity::explode);
 entity.updateFriends();
 
-// Pulse start - Use plugin-set spawn
+// Hexa start - Use plugin-set spawn
 // entity.getWorld().explode(entity.getWorld().getSpawn());
 Location spawnLocation = ((CraftWorld) entity.getWorld()).getSpawnLocation();
 entity.getWorld().explode(new BlockPosition(spawnLocation.getX(), spawnLocation.getY(), spawnLocation.getZ()));
-// Pulse end - Use plugin-set spawn
+// Hexa end - Use plugin-set spawn
 ```
 
 We generally follow the usual Java style (aka. Oracle style), or what is programmed
@@ -288,7 +288,7 @@ import net.minecraft.server.MinecraftServer;
 // don't add import here, use FQN like below
 
 public class SomeVanillaClass {
-    public final org.bukkit.Location newLocation; // Pulse - add location
+    public final org.bukkit.Location newLocation; // Hexa - add location
 }
 ```
 
@@ -339,15 +339,15 @@ public void sendMessage(Component message) {
 
 ## Access Transformers
 Sometimes, Vanilla code already contains a field, method, or type you want to access
-but the visibility is too low (e.g. a private field in an entity class). Pulse can use access transformers
-to change the visibility or remove the final modifier from fields, methods, and classes. Inside the `build-data/pulse.at`
+but the visibility is too low (e.g. a private field in an entity class). Hexa can use access transformers
+to change the visibility or remove the final modifier from fields, methods, and classes. Inside the `build-data/hexa.at`
 file, you can add ATs that are applied when you `./gradlew applyPatches`. You can read about the format of ATs
 [here](https://mcforge.readthedocs.io/en/latest/advanced/accesstransformers/#access-modifiers).
 
 <!--
 ## Patch Notes
 
-When submitting feature patches to Pulse, we may ask you to add notes to the patch
+When submitting feature patches to Hexa, we may ask you to add notes to the patch
 header. While we do not require it for all changes, you should add patch notes
 when the changes you're making are technical, complex, or require an explanation
 of some kind. It is very likely that your patch will remain long after we've all
@@ -401,16 +401,16 @@ index a92bf8967..d0ab87d0f 100644
 
 While rarely needed, obfuscation helpers are sometimes useful when it comes
 to unmapped local variables, or poorly named method parameters. In an effort
-to make future updates easier on ourselves, Pulse tries to use obfuscation
+to make future updates easier on ourselves, Hexa tries to use obfuscation
 helpers wherever it makes sense. The purpose of these helpers is to make the
 code more readable and maintainable. These helpers should be made easy to
 inline by the JVM wherever possible.
 
 An example of an obfuscation helper for a local variable:
 ```java
-double d0 = entity.getX(); final double fromX = d0; // Pulse - OBFHELPER
+double d0 = entity.getX(); final double fromX = d0; // Hexa - OBFHELPER
 // ...   
-this.someMethod(fromX); // Pulse
+this.someMethod(fromX); // Hexa
 ```
 
 While they may not always be done in exactly the same way, the general goal is
@@ -419,28 +419,28 @@ what fits best in your situation.
 
 ## Testing API changes
 
-### Using the Pulse Test Plugin
+### Using the Hexa Test Plugin
 
-The Pulse project has a `test-plugin` module for easily testing out API changes
+The Hexa project has a `test-plugin` module for easily testing out API changes
 and additions. To use the test plugin, enable it in `test-plugin.settings.gradle.kts`,
 which will be generated after running Gradle at least once. After this, you can edit
 the test plugin, and run a server with the plugin using `./gradlew runDev` (or any
-of the other Pulse run tasks).
+of the other Hexa run tasks).
 
 ### Publishing to Maven local (use in external plugins)
 
-To build and install the Pulse APIs and Server to your local Maven repository, do the following:
+To build and install the Hexa APIs and Server to your local Maven repository, do the following:
 
 - Run `./gradlew publishToMavenLocal` in the base directory.
 
 If you use Gradle to build your plugin:
 - Add `mavenLocal()` as a repository. Gradle checks repositories in the order they are declared,
-  so if you also have the Pulse repository added, put the local repository above Pulse's.
+  so if you also have the Hexa repository added, put the local repository above Hexa's.
 - Make sure to remove `mavenLocal()` when you are done testing, see the [Gradle docs](https://docs.gradle.org/current/userguide/declaring_repositories.html#sec:case-for-maven-local)
   for more details.
 
 If you use Maven to build your plugin:
-- If you later need to use the Pulse-API, you might want to remove the jar
+- If you later need to use the Hexa-API, you might want to remove the jar
   from your local Maven repository.  
   If you use Windows and don't usually build using WSL, you might not need to
   do this.

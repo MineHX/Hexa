@@ -1,0 +1,275 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 15:45:28 -0600
+Subject: [PATCH] Async pathfinding
+
+
+diff --git a/net/minecraft/world/entity/ai/navigation/FlyingPathNavigation.java b/net/minecraft/world/entity/ai/navigation/FlyingPathNavigation.java
+index c20d10250e2fdd563d0fcfac47de1e276393b529..c6bda791a0aba24af8001cf41a5f27872a1dc594 100644
+--- a/net/minecraft/world/entity/ai/navigation/FlyingPathNavigation.java
++++ b/net/minecraft/world/entity/ai/navigation/FlyingPathNavigation.java
+@@ -43,12 +43,13 @@ public class FlyingPathNavigation extends PathNavigation {
+ 
+     @Override
+     public void tick() {
++        this.hexa$pollAsync(); // Hexa - Async pathfinding
+         this.tick++;
+         if (this.hasDelayedRecomputation) {
+             this.recomputePath();
+         }
+ 
+-        if (!this.isDone()) {
++        if (this.hexa$following()) { // Hexa - Async pathfinding
+             if (this.canUpdatePath()) {
+                 this.followThePath();
+             } else if (this.path != null && !this.path.isDone()) {
+@@ -60,7 +61,7 @@ public class FlyingPathNavigation extends PathNavigation {
+                 }
+             }
+ 
+-            if (!this.isDone()) {
++            if (this.hexa$following()) { // Hexa - Async pathfinding
+                 Vec3 nextEntityPos = this.path.getNextEntityPos(this.mob);
+                 this.mob.getMoveControl().setWantedPosition(nextEntityPos.x, nextEntityPos.y, nextEntityPos.z, this.speedModifier);
+             }
+diff --git a/net/minecraft/world/entity/ai/navigation/PathNavigation.java b/net/minecraft/world/entity/ai/navigation/PathNavigation.java
+index 61c7ca1d262098583d40b78e22db8fa67cf1dec2..ecb9de0ba5474735889241229687cb7d0ec6317d 100644
+--- a/net/minecraft/world/entity/ai/navigation/PathNavigation.java
++++ b/net/minecraft/world/entity/ai/navigation/PathNavigation.java
+@@ -98,11 +98,91 @@ public abstract class PathNavigation {
+         this.speedModifier = speedModifier;
+     }
+ 
++    // Hexa start - Async pathfinding
++    public static final Path HEXA_PENDING = new Path(java.util.List.of(), BlockPos.ZERO, false);
++    private boolean hexa$asyncRequest;
++    private @Nullable HexaPending hexa$pending;
++    private @Nullable PathFinder hexa$asyncFinder;
++
++    private record HexaPending(java.util.concurrent.CompletableFuture<Path> future, int reachRange) {}
++
++    private @Nullable Path hexa$async(final java.util.function.Supplier<Path> request) {
++        if (!com.minehx.hexa.ConfigManager.asyncPathfinding) {
++            return request.get();
++        }
++        this.hexa$asyncRequest = true;
++        try {
++            return request.get();
++        } finally {
++            this.hexa$asyncRequest = false;
++        }
++    }
++
++    private java.util.concurrent.@Nullable CompletableFuture<Path> hexa$running;
++
++    // The worker's own finder and evaluator, or null if they are busy or the navigation can't make its own.
++    private @Nullable PathFinder hexa$finder() {
++        if (this.hexa$running != null && !this.hexa$running.isDone()) {
++            return null;
++        }
++        final net.minecraft.world.level.pathfinder.NodeEvaluator current = this.nodeEvaluator;
++        PathFinder finder = this.hexa$asyncFinder;
++        if (finder == null) {
++            finder = this.createPathFinder(this.pathFinder.hexa$maxVisitedNodes());
++            this.hexa$asyncFinder = finder;
++        }
++        final net.minecraft.world.level.pathfinder.NodeEvaluator fresh = this.nodeEvaluator;
++        this.nodeEvaluator = current;
++        if (fresh != current) {
++            this.hexa$asyncEvaluator = fresh;
++        }
++        final net.minecraft.world.level.pathfinder.NodeEvaluator target = this.hexa$asyncEvaluator;
++        if (target == null) {
++            return null;
++        }
++        target.setCanPassDoors(current.canPassDoors());
++        target.setCanOpenDoors(current.canOpenDoors());
++        target.setCanFloat(current.canFloat());
++        target.setCanWalkOverFences(current.canWalkOverFences());
++        finder.setMaxVisitedNodes(this.pathFinder.hexa$maxVisitedNodes());
++        return finder;
++    }
++
++    private net.minecraft.world.level.pathfinder.NodeEvaluator hexa$asyncEvaluator;
++
++    // Applies a finished async search; called at the start of the navigation tick.
++    protected final void hexa$pollAsync() {
++        final HexaPending pending = this.hexa$pending;
++        if (pending == null || !pending.future().isDone()) {
++            return;
++        }
++        this.hexa$pending = null;
++        Path path;
++        try {
++            path = pending.future().join();
++        } catch (final Throwable throwable) {
++            path = null;
++        }
++        if (path != null && path.getTarget() != null) {
++            this.targetPos = path.getTarget();
++            this.reachRange = pending.reachRange();
++            this.resetStuckTimeout();
++        }
++        this.moveTo(path, this.speedModifier);
++    }
++
++    protected final boolean hexa$following() {
++        return this.path != null && !this.path.isDone();
++    }
++    // Hexa end - Async pathfinding
++
+     public void recomputePath() {
+         if (this.level.getGameTime() - this.timeLastRecompute > 20L) {
+             if (this.targetPos != null) {
++                final Path hexaOld = this.path; // Hexa - Async pathfinding
+                 this.path = null;
+-                this.path = this.createPath(this.targetPos, this.reachRange);
++                this.path = this.hexa$async(() -> this.createPath(this.targetPos, this.reachRange)); // Hexa - Async pathfinding
++                if (this.path == HEXA_PENDING) this.path = hexaOld; // Hexa - Async pathfinding: keep following the old path meanwhile
+                 this.timeLastRecompute = this.level.getGameTime();
+                 this.hasDelayedRecomputation = false;
+             }
+@@ -164,6 +244,15 @@ public abstract class PathNavigation {
+         } else if (this.path != null && !this.path.isDone() && targets.contains(this.targetPos)) {
+             return this.path;
+         } else {
++            // Hexa start - Async pathfinding: one search in flight per mob; newer requests wait for it
++            final boolean hexaAsync = this.hexa$asyncRequest && com.minehx.hexa.ConfigManager.asyncPathfinding;
++            if (hexaAsync && this.hexa$pending != null) {
++                if (!this.hexa$pending.future().isDone()) {
++                    return HEXA_PENDING;
++                }
++                this.hexa$pending = null;
++            }
++            // Hexa end - Async pathfinding
+             // Paper start - EntityPathfindEvent
+             boolean copiedSet = false;
+             for (BlockPos possibleTarget : targets) {
+@@ -186,6 +275,21 @@ public abstract class PathNavigation {
+             BlockPos blockPos = offsetUpward ? this.mob.blockPosition().above() : this.mob.blockPosition();
+             int i = (int)(followRange + regionOffset);
+             PathNavigationRegion pathNavigationRegion = new PathNavigationRegion(this.level, blockPos.offset(-i, -i, -i), blockPos.offset(i, i, i));
++            // Hexa start - Async pathfinding
++            final PathFinder finder = hexaAsync ? this.hexa$finder() : null;
++            if (finder != null) {
++                final Set<BlockPos> jobTargets = targets;
++                final net.minecraft.world.entity.Mob jobMob = this.mob;
++                final float jobRange = followRange;
++                final float jobMultiplier = this.maxVisitedNodesMultiplier;
++                final java.util.concurrent.CompletableFuture<Path> future = com.minehx.hexa.AsyncPaths.submit(
++                    () -> finder.findPath(pathNavigationRegion, jobMob, jobTargets, jobRange, reachRange, jobMultiplier));
++                this.hexa$running = future;
++                this.hexa$pending = new HexaPending(future, reachRange);
++                profilerFiller.pop();
++                return HEXA_PENDING;
++            }
++            // Hexa end - Async pathfinding
+             Path path = this.pathFinder.findPath(pathNavigationRegion, this.mob, targets, followRange, reachRange, this.maxVisitedNodesMultiplier);
+             profilerFiller.pop();
+             if (path != null && path.getTarget() != null) {
+@@ -204,11 +308,11 @@ public abstract class PathNavigation {
+     // Paper end - Perf: Optimise pathfinding
+ 
+     public boolean moveTo(double x, double y, double z, double speedModifier) {
+-        return this.moveTo(this.createPath(x, y, z, 1), speedModifier);
++        return this.moveTo(this.hexa$async(() -> this.createPath(x, y, z, 1)), speedModifier); // Hexa - Async pathfinding
+     }
+ 
+     public boolean moveTo(double x, double y, double z, int reachRange, double speedModifier) {
+-        return this.moveTo(this.createPath(x, y, z, reachRange), speedModifier);
++        return this.moveTo(this.hexa$async(() -> this.createPath(x, y, z, reachRange)), speedModifier); // Hexa - Async pathfinding
+     }
+ 
+     public boolean moveTo(Entity entity, double speedModifier) {
+@@ -217,7 +321,7 @@ public abstract class PathNavigation {
+             return false;
+         }
+         // Paper end - Perf: Optimise pathfinding
+-        Path path = this.createPath(entity, 1);
++        Path path = this.hexa$async(() -> this.createPath(entity, 1)); // Hexa - Async pathfinding
+         // Paper start - Perf: Optimise pathfinding
+         if (path != null && this.moveTo(path, speedModifier)) {
+             this.lastFailure = 0;
+@@ -232,6 +336,13 @@ public abstract class PathNavigation {
+     }
+ 
+     public boolean moveTo(@Nullable Path path, double speedModifier) {
++        // Hexa start - Async pathfinding
++        if (path == HEXA_PENDING) {
++            this.speedModifier = speedModifier;
++            return true;
++        }
++        this.hexa$pending = null; // a path given directly replaces a search in flight
++        // Hexa end - Async pathfinding
+         if (path == null) {
+             this.path = null;
+             return false;
+@@ -262,12 +373,13 @@ public abstract class PathNavigation {
+     }
+ 
+     public void tick() {
++        this.hexa$pollAsync(); // Hexa - Async pathfinding
+         this.tick++;
+         if (this.hasDelayedRecomputation) {
+             this.recomputePath();
+         }
+ 
+-        if (!this.isDone()) {
++        if (this.hexa$following()) { // Hexa - Async pathfinding
+             if (this.canUpdatePath()) {
+                 this.followThePath();
+             } else if (this.path != null && !this.path.isDone()) {
+@@ -281,7 +393,7 @@ public abstract class PathNavigation {
+                 }
+             }
+ 
+-            if (!this.isDone()) {
++            if (this.hexa$following()) { // Hexa - Async pathfinding
+                 Vec3 tempMobPos = this.path.getNextEntityPos(this.mob);
+                 this.mob.getMoveControl().setWantedPosition(tempMobPos.x, this.getGroundY(tempMobPos), tempMobPos.z, this.speedModifier);
+             }
+@@ -383,7 +495,7 @@ public abstract class PathNavigation {
+     }
+ 
+     public boolean isDone() {
+-        return this.path == null || this.path.isDone();
++        return this.hexa$pending == null && (this.path == null || this.path.isDone()); // Hexa - Async pathfinding: a search in flight is not done
+     }
+ 
+     public boolean isInProgress() {
+@@ -391,6 +503,7 @@ public abstract class PathNavigation {
+     }
+ 
+     public void stop() {
++        this.hexa$pending = null; // Hexa - Async pathfinding
+         this.path = null;
+     }
+ 
+diff --git a/net/minecraft/world/level/pathfinder/PathFinder.java b/net/minecraft/world/level/pathfinder/PathFinder.java
+index 168b475b38b2872b27c1ab15f6846323ac16dd2c..faad6690a4d7c16f59e1a57d41e67b581c5e51ed 100644
+--- a/net/minecraft/world/level/pathfinder/PathFinder.java
++++ b/net/minecraft/world/level/pathfinder/PathFinder.java
+@@ -27,6 +27,10 @@ public class PathFinder {
+     private final BinaryHeap openSet = new BinaryHeap();
+     private BooleanSupplier captureDebug = () -> false;
+ 
++    public int hexa$maxVisitedNodes() { // Hexa - Async pathfinding
++        return this.maxVisitedNodes;
++    }
++
+     public PathFinder(NodeEvaluator nodeEvaluator, int maxVisitedNodes) {
+         this.nodeEvaluator = nodeEvaluator;
+         this.maxVisitedNodes = maxVisitedNodes;
+diff --git a/net/minecraft/world/level/pathfinder/PathfindingContext.java b/net/minecraft/world/level/pathfinder/PathfindingContext.java
+index 57d60080810054ad791ac8537e105413576a666f..bad156c9a3406a9845eef30212ae83667211e130 100644
+--- a/net/minecraft/world/level/pathfinder/PathfindingContext.java
++++ b/net/minecraft/world/level/pathfinder/PathfindingContext.java
+@@ -15,7 +15,7 @@ public class PathfindingContext {
+ 
+     public PathfindingContext(CollisionGetter level, Mob mob) {
+         this.level = level;
+-        if (mob.level() instanceof ServerLevel serverLevel) {
++        if (mob.level() instanceof ServerLevel serverLevel && !com.minehx.hexa.AsyncPaths.isWorker()) { // Hexa - Async pathfinding: the shared cache is tick-thread only
+             this.cache = serverLevel.getPathTypeCache();
+         } else {
+             this.cache = null;

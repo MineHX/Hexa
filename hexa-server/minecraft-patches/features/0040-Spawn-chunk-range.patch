@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 14:00:54 -0600
+Subject: [PATCH] Spawn chunk range
+
+
+diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
+index 96e5ca81ebab99a43fae45fd1762902d0ffa84cb..664b5e042f4a9b24e9cfb661225eda0faf3d64b9 100644
+--- a/net/minecraft/server/level/ServerChunkCache.java
++++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -657,6 +657,12 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+                 return;
+             }
+             // Hexa end - Staggered natural spawn attempts
++            // Hexa start - Spawn chunk range: natural spawns only in chunks near a player (mobs still need 24+ blocks)
++            final int hexaSpawnRange = com.minehx.hexa.ConfigManager.spawnChunkRange;
++            if (hexaSpawnRange > 0 && !this.hexa$playerWithin(chunk, hexaSpawnRange)) {
++                return;
++            }
++            // Hexa end - Spawn chunk range
+             if (this.level.getWorldBorder().isWithinBounds(pos)) { // Paper - rewrite chunk system
+                 NaturalSpawner.spawnForChunk(this.level, chunk, spawnState, spawnCategories);
+             }

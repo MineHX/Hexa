@@ -1,0 +1,26 @@
+--- a/net/minecraft/server/dedicated/DedicatedServer.java
++++ b/net/minecraft/server/dedicated/DedicatedServer.java
+@@ -75,6 +_,7 @@
+ import net.minecraft.world.level.storage.LevelStorageSource;
+ import org.jspecify.annotations.Nullable;
+ import org.slf4j.Logger;
++// HEXA_MODIFIED
+ 
+ public class DedicatedServer extends MinecraftServer implements ServerInterface {
+     static final Logger LOGGER = LogUtils.getLogger();
+@@ -358,6 +_,15 @@
+             }
+         }
+         // Purpur end - UPnP Port Forwarding
++
++        // Hexa start - Init Config and Commands
++        com.minehx.hexa.ConfigManager.load();
++        com.minehx.hexa.metrics.Metrics.start();
++        com.minehx.hexa.api.network.HexaEngine.provider = (player) -> new com.minehx.hexa.network.impl.HexaPlayerImpl(player);
++        com.minehx.hexa.metrics.extensions.MetricsBar.start();
++        String existingSparkConfigs = System.getProperty("spark.serverconfigs.extra");
++        System.setProperty("spark.serverconfigs.extra", existingSparkConfigs == null ? "hexa.yml" : existingSparkConfigs + ",hexa.yml");
++        // Hexa end - Init Config and Commands
+ 
+         // CraftBukkit start
+         this.server.loadPlugins();

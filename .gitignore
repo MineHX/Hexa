@@ -6,9 +6,9 @@ build
 
 /run
 
-/pulse-server/build.gradle.kts
-/pulse-server/src/minecraft
-/pulse-api/build.gradle.kts
+/hexa-server/build.gradle.kts
+/hexa-server/src/minecraft
+/hexa-api/build.gradle.kts
 upstream
 
 .idea/*

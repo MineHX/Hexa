@@ -1,0 +1,19 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 13:39:54 -0600
+Subject: [PATCH] Skip server elytra animation
+
+
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index 630b211345abf045e0c4e7d68cecce30a0945f1d..9ac131691406319e5fea488c5a4f34e3522f6b49 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -3534,7 +3534,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         }
+ 
+         this.refreshDirtyAttributes();
+-        this.elytraAnimationState.tick();
++        if (!com.minehx.hexa.ConfigManager.cheapEntityChecks) this.elytraAnimationState.tick(); // Hexa - Skip client-only elytra animation (never read on the server)
+     }
+ 
+     public boolean wasRecentlyStabbed(Entity entity, int contactCooldownTicks) {

@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 22:40:15 -0600
+Subject: [PATCH] Skip idle player chunk loader ticks
+
+
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
+index e9d1287696ede1886e785624c680a61f243b982d..291e20440b3f06be4c14be07474e8dbbee40e4a7 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
+@@ -380,6 +380,12 @@ public final class RegionizedPlayerChunkLoader {
+                 // not our problem anymore
+                 continue;
+             }
++            // Hexa start - Skip idle player chunk loader ticks
++            if (com.minehx.hexa.ConfigManager.skipIdleChunkLoaders) {
++                loader.hexa$tick(currTime);
++                continue;
++            }
++            // Hexa end - Skip idle player chunk loader ticks
+             loader.update(); // can't invoke plugin logic
+             loader.updateQueues(currTime);
+         }
+@@ -745,6 +751,35 @@ public final class RegionizedPlayerChunkLoader {
+             return true;
+         }
+ 
++        // Hexa start - Skip idle player chunk loader ticks
++        // Once a player has all chunks around them there is nothing to do until they cross a chunk border (which
++        // updates the loader right away) or a view distance changes (checked twice a second).
++        private boolean hexa$idle;
++
++        void hexa$tick(final long time) {
++            final ChunkPos pos = this.player.chunkPosition();
++            if (pos.x != this.lastChunkX || pos.z != this.lastChunkZ || (net.minecraft.server.MinecraftServer.currentTick + this.player.getId()) % 10 == 0) {
++                this.update(); // can't invoke plugin logic
++            }
++            if (this.sendQueue.isEmpty() && this.tickingQueue.isEmpty() && this.generatingQueue.isEmpty()
++                && this.genQueue.isEmpty() && this.loadingQueue.isEmpty() && this.loadQueue.isEmpty()) {
++                this.hexa$idle = true;
++                this.flushDelayedTicketOps();
++                return;
++            }
++            if (this.hexa$idle) {
++                this.hexa$idle = false;
++                // The send limiter hands out its allocation every tick, used or not. Drop what built up meanwhile so
++                // that chunks are still sent at the configured rate instead of in one burst.
++                final long before = time - 50_000_000L;
++                final double sendRate = this.getMaxChunkSendRate();
++                this.chunkSendLimiter.tickAllocation(before, sendRate, sendRate);
++                this.chunkSendLimiter.takeAllocation(before, sendRate, Integer.MAX_VALUE);
++            }
++            this.updateQueues(time);
++        }
++        // Hexa end - Skip idle player chunk loader ticks
++
+         void updateQueues(final long time) {
+             TickThread.ensureTickThread(this.player, "Cannot tick player chunk loader async");
+             if (this.removed) {

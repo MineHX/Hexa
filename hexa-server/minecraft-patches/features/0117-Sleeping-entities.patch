@@ -1,0 +1,274 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sat, 12 Dec 2026 03:30:40 -0600
+Subject: [PATCH] Sleeping entities
+
+Frozen mobs and minecarts at rest were looked at by the activation pass, the entity loop and the tracker in every
+tick (a quarter of the tick with 60 players), only to find that nothing about them had changed. They now sleep until
+something moves, turns, pushes, hurts, mounts or leashes them, changes their data or starts to track them, or until
+their next despawn check (mobs) or look at the rail (carts).
+
+Config: performance.entities.sleeping-entities
+
+diff --git a/io/papermc/paper/entity/activation/ActivationRange.java b/io/papermc/paper/entity/activation/ActivationRange.java
+index c7739e3908d55f0a3566cc3e908d7e36b59ee69d..0bdbd7dadf7a7354d40c1acb3df9a175c64faf30 100644
+--- a/io/papermc/paper/entity/activation/ActivationRange.java
++++ b/io/papermc/paper/entity/activation/ActivationRange.java
+@@ -207,6 +207,7 @@ public final class ActivationRange {
+         final ca.spottedleaf.moonrise.common.misc.NearbyPlayers nearbyPlayers = world.moonrise$getNearbyPlayers();
+ 
+         world.hexa$entityTickList().forEach(entity -> {
++            if (entity.hexa$sleepUntil >= now) return; // Hexa - Sleeping entities
+             if (!tickMarkers && entity instanceof Marker) {
+                 return;
+             }
+diff --git a/net/minecraft/network/syncher/SynchedEntityData.java b/net/minecraft/network/syncher/SynchedEntityData.java
+index 5d74c3e9938e5c6cc96f42b6df255e21aa925ed9..848c7cf91875516e7caf4a3ff9f50339a0074dce 100644
+--- a/net/minecraft/network/syncher/SynchedEntityData.java
++++ b/net/minecraft/network/syncher/SynchedEntityData.java
+@@ -64,6 +64,7 @@ public class SynchedEntityData {
+             this.entity.onSyncedDataUpdated(key);
+             item.setDirty(true);
+             this.isDirty = true;
++            if (this.entity instanceof net.minecraft.world.entity.Entity changed) changed.hexa$wake(); // Hexa - Sleeping entities
+         }
+     }
+ 
+@@ -71,6 +72,7 @@ public class SynchedEntityData {
+     public <T> void markDirty(final EntityDataAccessor<T> entityDataAccessor) {
+         this.getItem(entityDataAccessor).setDirty(true);
+         this.isDirty = true;
++        if (this.entity instanceof net.minecraft.world.entity.Entity changed) changed.hexa$wake(); // Hexa - Sleeping entities
+     }
+     // CraftBukkit end
+ 
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index ea059ee1fa1f30e1ba4eced2ba4fd10236979abe..3b5daeb7828ceaebcc0d74ec2b6d8a5d13502500 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1315,7 +1315,9 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             if (hexaParallel && tracker.hexa$changesFound) tracker.hexa$applyChanges(); else // Hexa - Find tracker changes by slot
+             if (!hexaParallel || tracker.hexa$needsTick) // Hexa - Parallel entity tracker scan
+             ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity)tracker).moonrise$tick(((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity)entity).moonrise$getChunkData().nearbyPlayers);
++            if (entity.hexa$sleepUntil >= net.minecraft.server.MinecraftServer.currentTick) continue; // Hexa - Sleeping entities
+             if (entity instanceof net.minecraft.world.entity.Mob mob && mob.hexa$recentlyFrozen() && tracker.serverEntity.hexa$unchangedSinceSent()) { // Hexa - Mob AI mode: frozen mobs have nothing to sync
++                mob.hexa$sleep(); // Hexa - Sleeping entities
+                 continue;
+             }
+             if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity)tracker).moonrise$hasPlayers()
+@@ -2332,6 +2334,11 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             return any != 0L;
+         }
+ 
++        /** Whether the viewers have the current state of this entity. */
++        public boolean hexa$isUpToDate() { // Hexa - Sleeping entities
++            return this.serverEntity.hexa$unchangedSinceSent();
++        }
++
+         void hexa$applyChanges() {
+             this.hexa$changesFound = false;
+             for (int word = 0; word < this.hexa$changes.length; ++word) {
+diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
+index f4343b68d6c6cc51fa6e9ba403557b1cee716c22..b63c3f620a01cec93858e3b633b959d03ce4882d 100644
+--- a/net/minecraft/server/level/ServerEntity.java
++++ b/net/minecraft/server/level/ServerEntity.java
+@@ -100,6 +100,7 @@ public class ServerEntity {
+     private boolean forceStateResync;
+     public void onPlayerAdd() {
+         this.forceStateResync = true;
++        this.entity.hexa$wake(); // Hexa - Sleeping entities
+     }
+     // Paper end - fix desync when a player is added to the tracker
+ 
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 22246973e6296f7bfe36dca8546d0b1ca1160137..051e9d31781f9c8d79ffea78768c35a6a86406cc 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -863,6 +863,12 @@ public class ServerLevel extends Level implements ServerEntityGetter, WorldGenLe
+                     entity -> {
+                         if (!entity.isRemoved()) {
+                             if (!tickRateManager.isEntityFrozen(entity)) {
++                                // Hexa start - Sleeping entities
++                                if (entity.hexa$sleepUntil >= MinecraftServer.currentTick) {
++                                    entity.hexa$sleepTick();
++                                    return;
++                                }
++                                // Hexa end - Sleeping entities
+                                 profilerFiller.push("checkDespawn");
+                                 entity.checkDespawn();
+                                 profilerFiller.pop();
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index 1717df02c1e0102ef9fc51e39cda5cddda7cb848..5a4bb03bdaf587b126e370e296c7cdb5c87c2818 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -381,6 +381,22 @@ public abstract class Entity implements SyncedDataHolder, DebugValueSource, Name
+     // Paper start - EAR 2
+     public final boolean defaultActivationState;
+     public long activatedTick = Integer.MIN_VALUE;
++    // Hexa start - Sleeping entities
++    // Last server tick that this entity sleeps through. A frozen mob or a cart at rest whose clients are up to date has
++    // nothing to tick and nothing to send. Everything that could change that (moving, turning, being pushed, hurt, set on
++    // fire, mounted or leashed, new entity data, a new viewer) wakes it; it also wakes by itself for its next regular check.
++    public int hexa$sleepUntil = Integer.MIN_VALUE;
++
++    public final void hexa$wake() {
++        this.hexa$sleepUntil = Integer.MIN_VALUE;
++    }
++
++    /** Advances the timers of a tick that was slept through. */
++    public void hexa$sleepTick() {
++        this.tickCount++;
++        this.totalEntityAge++;
++    }
++    // Hexa end - Sleeping entities
+     public it.unimi.dsi.fastutil.ints.@org.jspecify.annotations.Nullable Int2IntOpenHashMap hexa$cullCache; // Hexa - Raytrace entity culling: viewer id -> (+visible / -hidden) until tick
+     public boolean isTemporarilyActive;
+     // Hexa start - Dynamic activation of brain
+@@ -1084,6 +1100,7 @@ public abstract class Entity implements SyncedDataHolder, DebugValueSource, Name
+ 
+     public void setRemainingFireTicks(int remainingFireTicks) {
+         this.remainingFireTicks = remainingFireTicks;
++        this.hexa$sleepUntil = Integer.MIN_VALUE; // Hexa - Sleeping entities
+     }
+ 
+     public int getRemainingFireTicks() {
+@@ -3529,6 +3546,10 @@ public abstract class Entity implements SyncedDataHolder, DebugValueSource, Name
+         if (passenger.getVehicle() != this) {
+             throw new IllegalStateException("Use x.startRiding(y), not y.addPassenger(x)");
+         } else {
++            // Hexa start - Sleeping entities
++            this.hexa$wake();
++            passenger.hexa$wake();
++            // Hexa end - Sleeping entities
+             if (this.passengers.isEmpty()) {
+                 this.passengers = ImmutableList.of(passenger);
+             } else {
+@@ -5161,6 +5182,7 @@ public abstract class Entity implements SyncedDataHolder, DebugValueSource, Name
+ 
+     public void setDeltaMovement(Vec3 deltaMovement) {
+         if (deltaMovement.isFinite()) {
++            this.hexa$sleepUntil = Integer.MIN_VALUE; // Hexa - Sleeping entities
+             synchronized (this.posLock) { // Paper - detailed watchdog information
+             this.deltaMovement = deltaMovement;
+             } // Paper - detailed watchdog information
+@@ -5264,6 +5286,7 @@ public abstract class Entity implements SyncedDataHolder, DebugValueSource, Name
+         }
+         // Paper end - Block invalid positions and bounding box
+         if (this.position.x != x || this.position.y != y || this.position.z != z) {
++            this.hexa$sleepUntil = Integer.MIN_VALUE; // Hexa - Sleeping entities
+             synchronized (this.posLock) { // Paper - detailed watchdog information
+             this.position = new Vec3(x, y, z);
+             } // Paper - detailed watchdog information
+@@ -5378,6 +5401,7 @@ public abstract class Entity implements SyncedDataHolder, DebugValueSource, Name
+             Util.logAndPauseIfInIde("Invalid entity rotation: " + yRot + ", discarding.");
+         } else {
+             this.yRot = yRot;
++            this.hexa$sleepUntil = Integer.MIN_VALUE; // Hexa - Sleeping entities
+         }
+     }
+ 
+@@ -5390,6 +5414,7 @@ public abstract class Entity implements SyncedDataHolder, DebugValueSource, Name
+             Util.logAndPauseIfInIde("Invalid entity rotation: " + xRot + ", discarding.");
+         } else {
+             this.xRot = Math.clamp(xRot % 360.0F, -90.0F, 90.0F);
++            this.hexa$sleepUntil = Integer.MIN_VALUE; // Hexa - Sleeping entities
+         }
+     }
+ 
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index eaa5628c5261310e9de92171d3825e13b4472de6..43035bcc38f1addb273e058c5ae57f7bce292507 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -1480,6 +1480,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+ 
+     @Override
+     public boolean hurtServer(ServerLevel level, DamageSource damageSource, float amount) {
++        this.hexa$wake(); // Hexa - Sleeping entities
+         if (this.isInvulnerableTo(level, damageSource)) {
+             return false;
+         } else if (this.isRemoved() || this.dead || this.getHealth() <= 0.0F) { // CraftBukkit - Don't allow entities that got set to dead/killed elsewhere to get damaged and die
+@@ -4385,6 +4386,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+     @Override
+     public void setYHeadRot(float rotation) {
+         this.yHeadRot = rotation;
++        this.hexa$wake(); // Hexa - Sleeping entities
+     }
+ 
+     @Override
+diff --git a/net/minecraft/world/entity/Mob.java b/net/minecraft/world/entity/Mob.java
+index 102419df8ec02a4c2f5f9d6ea8b130f26cf61f7c..250a6823c28ccfacfa59fd91c3d91c7c72cb4bfe 100644
+--- a/net/minecraft/world/entity/Mob.java
++++ b/net/minecraft/world/entity/Mob.java
+@@ -794,7 +794,7 @@ public abstract class Mob extends LivingEntity implements EquipmentUser, Leashab
+             // Hexa start - Staggered despawn checks
+             // Every mob searched for its nearest player every tick. Check every N ticks (staggered by id); a hard
+             // despawn waits at most N-1 ticks and the random soft-despawn chance is scaled by N to keep its rate.
+-            final int hexaInterval = com.minehx.hexa.ConfigManager.despawnCheckInterval * (this.hexa$recentlyFrozen() ? 5 : 1); // Hexa - Mob AI mode: frozen mobs check 5x less often
++            final int hexaInterval = com.minehx.hexa.ConfigManager.despawnCheckInterval * (this.hexa$recentlyFrozen() ? 10 : 1); // Hexa - Mob AI mode: frozen mobs check 10x less often
+             if (hexaInterval > 1 && (this.tickCount + this.getId()) % hexaInterval != 0) {
+                 return;
+             }
+@@ -852,8 +852,9 @@ public abstract class Mob extends LivingEntity implements EquipmentUser, Leashab
+             return false;
+         }
+         final Vec3 motion = this.getDeltaMovement();
+-        if (this instanceof net.minecraft.world.entity.ambient.AmbientCreature) {
+-            // Bats are always flying, so they would never count as settled; without AI they just hang in place.
++        if (this instanceof net.minecraft.world.entity.ambient.AmbientCreature
++            || (this instanceof net.minecraft.world.entity.monster.Phantom || this instanceof net.minecraft.world.entity.monster.Ghast) && motion.lengthSqr() < 1.0E-4) {
++            // Always flying, so they would never count as settled; without AI they just hang in place.
+         } else if (motion.x * motion.x + motion.z * motion.z > 1.0E-6 || motion.y * motion.y > 0.01
+             || !(this.onGround() || this.isInWater() || this.isNoGravity())) {
+             return false;
+@@ -868,6 +869,25 @@ public abstract class Mob extends LivingEntity implements EquipmentUser, Leashab
+ 
+     public int hexa$frozenAt = Integer.MIN_VALUE;
+ 
++    // Hexa start - Sleeping entities
++    /** Called by the tracker when this frozen mob's clients have its current state: sleep until the next despawn check. */
++    public final void hexa$sleep() {
++        if (com.minehx.hexa.ConfigManager.sleepingEntities && this.invulnerableTime <= 0) {
++            final int interval = com.minehx.hexa.ConfigManager.despawnCheckInterval * 10;
++            final int now = net.minecraft.server.MinecraftServer.currentTick;
++            // The despawn check is due in the tick that starts with (tickCount + id) % interval == 0.
++            this.hexa$sleepUntil = now + Math.floorMod(-(this.tickCount + this.getId()), interval) - 1;
++        }
++    }
++
++    @Override
++    public void hexa$sleepTick() {
++        super.hexa$sleepTick();
++        ++this.noActionTime; // keeps random far-away despawning working
++        this.hexa$frozenAt = net.minecraft.server.MinecraftServer.currentTick;
++    }
++    // Hexa end - Sleeping entities
++
+     // Frozen during the previous or current tick (the tracker and activation run before entities tick).
+     public final boolean hexa$recentlyFrozen() {
+         return this.hexa$frozenAt >= net.minecraft.server.MinecraftServer.currentTick - 1;
+@@ -1563,6 +1583,7 @@ public abstract class Mob extends LivingEntity implements EquipmentUser, Leashab
+     @Override
+     public void setLeashData(Leashable.@Nullable LeashData leashData) {
+         this.leashData = leashData;
++        this.hexa$wake(); // Hexa - Sleeping entities
+     }
+ 
+     @Override
+diff --git a/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java b/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
+index 2cda44caf4f45e825204c29ca9c2c4e2400683df..97cdb5a203f8bbcf6793baf97a39ba56a6b1deea 100644
+--- a/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
++++ b/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
+@@ -306,6 +306,13 @@ public abstract class AbstractMinecart extends VehicleEntity {
+             && this.getHurtTime() <= 0 && this.getDamage() <= 0.0F) {
+             final BlockPos at = this.blockPosition();
+             if (this.level().getBlockState(at) == this.hexa$restAt && this.level().getBlockState(at.below()) == this.hexa$restBelow) {
++                // Hexa start - Sleeping entities: look at the rail every fourth tick
++                if (com.minehx.hexa.ConfigManager.sleepingEntities && (this.getClass() == Minecart.class || this.getClass() == MinecartChest.class)
++                    && (this.moonrise$getTrackedEntity() == null || this.moonrise$getTrackedEntity().hexa$isUpToDate())) {
++                    this.hexa$sleepUntil = net.minecraft.server.MinecraftServer.currentTick + Math.min(3, this.hexa$restTicks);
++                    this.hexa$restTicks -= Math.min(3, this.hexa$restTicks);
++                }
++                // Hexa end - Sleeping entities
+                 return true;
+             }
+         }

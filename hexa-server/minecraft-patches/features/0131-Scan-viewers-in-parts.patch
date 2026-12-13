@@ -1,0 +1,104 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sat, 12 Dec 2026 07:22:28 -0600
+Subject: [PATCH] Scan viewers in parts
+
+With few players the tracker looked at the viewers of all entities in every eighth tick, and sent whatever that changed in
+the same tick. Most of the slowest ticks were these. A quarter of the entities now has its turn in each of the four passes
+of that interval, so every entity is looked at as often as before. The player chunk loader moves from ticks 0, 4, 8, ... to
+3, 7, 11, ..., which have the least to do.
+
+Config: performance.group-turns, performance.rest-ticks
+
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
+index 0898a9710bf7de2649cce36a9f365e4cae9be27d..89bab93c7f46ed5ba319ef45300f087449eba4f6 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
+@@ -386,7 +386,7 @@ public final class RegionizedPlayerChunkLoader {
+         // Hexa start - Rest ticks
+         final int hexaNow = net.minecraft.server.MinecraftServer.currentTick;
+         final int hexaElapsed = hexaNow - this.hexa$lastTick;
+-        if (!this.hexa$busy && hexaElapsed > 0 && hexaElapsed < HEXA_REST && hexaNow % HEXA_REST != 0
++        if (!this.hexa$busy && hexaElapsed > 0 && hexaElapsed < HEXA_REST && hexaNow % HEXA_REST != HEXA_REST - 1 // Hexa - Scan viewers in parts: share the quiet ticks with spawning
+             && com.minehx.hexa.ConfigManager.skipIdleChunkLoaders && com.minehx.hexa.Turns.canRest()) {
+             return;
+         }
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index 201bb7a22f8fda1ae5459d8bac1d0e5e40b7f6a7..64c6284ca3e1bf4b4c00dbf56088711a5d8819c0 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1385,6 +1385,23 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+     }
+     // Hexa end - Rest ticks
+ 
++    // Hexa start - Scan viewers in parts
++    // Looking at everybody's viewers took about 250 us in every eighth tick, and whatever it found was sent in the same
++    // tick. With few players, a quarter of the entities has its turn in each pass of that interval.
++    private int hexa$part = -1; // whose turn it is in this pass, -1 = everybody's, 4 = nobody's
++
++    private int hexa$findPart(final int turn) {
++        final int interval = com.minehx.hexa.ConfigManager.trackerChangeInterval;
++        if (interval < 8 || interval % 4 != 0 || interval != com.minehx.hexa.ConfigManager.trackerUpdateInterval || !com.minehx.hexa.Turns.entitiesTogether()) {
++            return -1;
++        }
++        for (int part = 0; part < 4; ++part) {
++            if ((turn + part * interval / 4) % interval < this.hexa$passTicks) return part;
++        }
++        return 4;
++    }
++    // Hexa end - Scan viewers in parts
++
+     private boolean hexa$hubUsed; // Hexa - Hub mode
+ 
+     private void newTrackerTick() {
+@@ -1406,9 +1423,11 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         this.hexa$prepareSlots(); // Hexa - Find tracker changes by slot
+         // Hexa start - Rest player ticks: when it is nobody's turn to look at viewers, go straight to what is awake
+         final int hexaNow = net.minecraft.server.MinecraftServer.currentTick;
++        final int hexaPart = this.hexa$part = this.hexa$findPart(hexaNow + 3); // Hexa - Scan viewers in parts
+         final boolean hexaSend = com.minehx.hexa.ConfigManager.cheapEntityChecks && com.minehx.hexa.Turns.entitiesTogether()
+             && (hexaNow + 3) % com.minehx.hexa.ConfigManager.trackerChangeInterval >= this.hexa$passTicks
+-            && (hexaNow + 3) % com.minehx.hexa.ConfigManager.trackerUpdateInterval >= this.hexa$passTicks;
++            && (hexaNow + 3) % com.minehx.hexa.ConfigManager.trackerUpdateInterval >= this.hexa$passTicks
++            && (hexaPart < 0 || hexaPart == 4); // Hexa - Scan viewers in parts
+         // Hexa end - Rest player ticks
+         // Hexa start - Longer rests: look at the viewers of sleeping entities every other turn
+         this.hexa$skipSleepers = !hexaSend && com.minehx.hexa.Turns.entitiesTogether()
+@@ -1420,14 +1439,15 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         final boolean hexaShared = this.hexa$prepareShared(); // Hexa - Shared broadcast frames
+         for (int i = 0, len = trackerEntities.size(); i < len; ++i) {
+             final Entity entity = trackerEntitiesRaw[i];
+-            if (hexaSkip && entity.hexa$sleepUntil >= hexaNow) continue; // Hexa - Rest player ticks
++            final boolean hexaOther = hexaPart >= 0 && (entity.getId() & 3) != hexaPart; // Hexa - Scan viewers in parts: not its turn
++            if ((hexaSkip || hexaOther) && entity.hexa$sleepUntil >= hexaNow) continue; // Hexa - Rest player ticks
+             final ChunkMap.TrackedEntity tracker = ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity)entity).moonrise$getTrackedEntity();
+             if (tracker == null) {
+                 continue;
+             }
+-            if (hexaSend && tracker.hexa$viewersSettled()) {} else // Hexa - Rest player ticks
+-            if (hexaParallel && tracker.hexa$changesFound) tracker.hexa$applyChanges(); else // Hexa - Find tracker changes by slot
+-            if (!hexaParallel || tracker.hexa$needsTick) // Hexa - Parallel entity tracker scan
++            if ((hexaSend || hexaOther) && tracker.hexa$viewersSettled()) {} else // Hexa - Rest player ticks
++            if (!hexaOther && hexaParallel && tracker.hexa$changesFound) tracker.hexa$applyChanges(); else // Hexa - Find tracker changes by slot
++            if (hexaOther || !hexaParallel || tracker.hexa$needsTick) // Hexa - Parallel entity tracker scan
+             ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity)tracker).moonrise$tick(((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity)entity).moonrise$getChunkData().nearbyPlayers);
+             if (entity.hexa$sleepUntil >= net.minecraft.server.MinecraftServer.currentTick) continue; // Hexa - Sleeping entities
+             if (entity instanceof net.minecraft.world.entity.Mob mob && mob.hexa$recentlyFrozen() && tracker.serverEntity.hexa$unchangedSinceSent()) { // Hexa - Mob AI mode: frozen mobs have nothing to sync
+@@ -1666,6 +1686,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+     private void hexa$scanRange(final Entity[] entities, final int from, final int to) {
+         for (int i = from; i < to; ++i) {
+             final Entity entity = entities[i];
++            if (this.hexa$part >= 0 && (entity.getId() & 3) != this.hexa$part) continue; // Hexa - Scan viewers in parts
+             if (this.hexa$skipSleepers && entity.hexa$sleepUntil >= net.minecraft.server.MinecraftServer.currentTick) continue; // Hexa - Longer rests
+             final TrackedEntity tracker = entity.moonrise$getTrackedEntity();
+             if (tracker != null) {
+@@ -2465,7 +2486,8 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         }
+ 
+         private int hexa$turn() { // Hexa - Group turns
+-            return net.minecraft.server.MinecraftServer.currentTick + 3 + com.minehx.hexa.Turns.entity(this.entity.getId());
++            return net.minecraft.server.MinecraftServer.currentTick + 3 + com.minehx.hexa.Turns.entity(this.entity.getId())
++                + (ChunkMap.this.hexa$part >= 0 ? (this.entity.getId() & 3) * com.minehx.hexa.ConfigManager.trackerChangeInterval / 4 : 0); // Hexa - Scan viewers in parts
+         }
+ 
+         /** Whether the viewers have the current state of this entity. */

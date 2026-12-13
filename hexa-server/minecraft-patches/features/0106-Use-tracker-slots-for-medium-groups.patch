@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sat, 12 Dec 2026 02:01:19 -0600
+Subject: [PATCH] Use tracker slots for medium groups
+
+Tracking accounted for 20% of p86 mixed60 server thread samples. Allow the existing slot scan for 32-63 viewers under performance.tracker.medium-group-slot-scan.
+
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index d320562dd6eeb0109a9bca375de41354162342f3..9df3abaf7c92a6fa52e57fe07dd96954f7329f3b 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -2122,8 +2122,11 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         boolean hexa$changesFound;
+ 
+         private boolean hexa$canScanBySlot(final int viewers) {
++            // Hexa start - Use tracker slots for medium groups
++            final int minimum = com.minehx.hexa.ConfigManager.mediumGroupSlotScan ? 32 : 64;
+             return com.minehx.hexa.ConfigManager.trackerSlotScan
+-                && viewers >= 64 && viewers >= ChunkMap.this.hexa$slotX.length >>> 4
++                && viewers >= minimum && viewers >= ChunkMap.this.hexa$slotX.length >>> 4
++            // Hexa end - Use tracker slots for medium groups
+                 && !this.entity.hexaIsVirtual()
+                 && !(this.entity instanceof ServerPlayer player && (player.isSpectator() || player.hexa$inHub && com.minehx.hexa.api.hub.HexaHub.isEnabled()))
+                 && !com.minehx.hexa.ConfigManager.entityCulling

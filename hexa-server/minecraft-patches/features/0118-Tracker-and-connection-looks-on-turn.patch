@@ -1,0 +1,139 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sat, 12 Dec 2026 03:40:23 -0600
+Subject: [PATCH] Tracker and connection looks on turn
+
+The tracker loaded the player lists of every entity's chunk in every tick to find out that it was not this entity's
+turn to look at its viewers. It now asks that first, and looks at changed lists every 5 instead of 3 ticks. Keepalives,
+idle kicks and spam limits are measured in seconds, so each connection looks at them every fourth tick.
+
+Config: performance.tracker.change-interval
+
+diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
+index 2ad53e88ab6f508190ea194fd35e3ef9c616d68c..0e5d057484af5ba3f29600a447e29c548afe1674 100644
+--- a/net/minecraft/network/Connection.java
++++ b/net/minecraft/network/Connection.java
+@@ -474,6 +474,8 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+         new java.util.concurrent.atomic.AtomicReference<>();
+     private int hexa$outboxCapacity = 16;
+ 
++    private volatile boolean hexa$unflushed; // Hexa - Tracker and connection looks on turn: something was written without a flush, outside the outbox
++
+     public boolean hexa$hasOutbox() {
+         return !this.hexa$outbox.isEmpty();
+     }
+@@ -495,9 +497,14 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+     private void hexa$drainOutbox(final boolean flush) {
+         final java.util.ArrayList<Object> batch = this.hexa$outbox;
+         if (batch.isEmpty()) {
+-            if (flush) {
++            // Hexa start - Tracker and connection looks on turn
++            // Every tick ended with a flush task for every player's event loop, and most of them had nothing to flush.
++            // Plugins may write to the channel without flushing, so do look now and then.
++            if (flush && (this.hexa$unflushed || !com.minehx.hexa.ConfigManager.cheapEntityChecks || (this.tickCount & 3) == 0)) {
++                this.hexa$unflushed = false;
+                 this.flush();
+             }
++            // Hexa end - Tracker and connection looks on turn
+             return;
+         }
+         final boolean reuse = com.minehx.hexa.ConfigManager.reuseOutboxBatches;
+@@ -635,6 +642,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+         this.sentPackets++;
+         if (this.channel.eventLoop().inEventLoop()) {
+             this.doSendPacket(packet, sendListener, flush);
++            if (!flush) this.hexa$unflushed = true; // Hexa - Tracker and connection looks on turn
+         // Hexa start - Main thread network outbox
+         } else if (com.minehx.hexa.ConfigManager.networkOutbox && com.minehx.hexa.ParallelWorlds.ownsOutbox(this.getPlayer())) { // Hexa - Parallel world ticking: main thread, or the player's world thread
+             this.hexa$outbox.add(sendListener == null ? packet : new HexaQueued(packet, sendListener));
+@@ -644,6 +652,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+         // Hexa end - Main thread network outbox
+         } else {
+             this.channel.eventLoop().execute(() -> this.doSendPacket(packet, sendListener, flush));
++            if (!flush) this.hexa$unflushed = true; // Hexa - Tracker and connection looks on turn
+         }
+     }
+ 
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index 3b5daeb7828ceaebcc0d74ec2b6d8a5d13502500..8a4b9e3b07f95c2bab826e95f56e02298d749e63 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -2360,6 +2360,22 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         // Read-only: whether moonrise$tick would change anything. Runs on tracker workers while the main thread waits.
+         boolean hexa$scan(final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk chunk) {
+             this.hexa$changesFound = false; // Hexa - Find tracker changes by slot
++            // Hexa start - Tracker looks on turn
++            // Viewers are looked at every few ticks unless the entity went far. Find out that it is not this entity's turn
++            // before loading the lists of its chunk.
++            final int turn = net.minecraft.server.MinecraftServer.currentTick + this.entity.getId();
++            if (this.lastChunkUpdate != -1L && this.lastTrackedChunk != null
++                && turn % com.minehx.hexa.ConfigManager.trackerChangeInterval != 0 && turn % com.minehx.hexa.ConfigManager.trackerUpdateInterval != 0) {
++                if (this.entity.hexa$sleepUntil >= net.minecraft.server.MinecraftServer.currentTick) {
++                    return false;
++                }
++                final double dx = this.entity.getX() - this.hexa$lastFullX;
++                final double dz = this.entity.getZ() - this.hexa$lastFullZ;
++                if (dx * dx + dz * dz < 4.0) {
++                    return false;
++                }
++            }
++            // Hexa end - Tracker looks on turn
+             if (chunk == null) {
+                 return true;
+             }
+diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+index a07763870a85c2383fe34cb1ab1e7d12a32fb96b..55437b451bda6388a4df78a9b56a825f7ca521c7 100644
+--- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+@@ -320,7 +320,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+ 
+             // Hexa - Cheap keepalive timeout checks: the timeout is measured in seconds, so polling the concurrent
+             // queue once every 16 ticks (staggered per connection) is enough.
+-            io.papermc.paper.util.KeepAlive.PendingKeepAlive oldest = com.minehx.hexa.ConfigManager.cheapEntityChecks && ((net.minecraft.server.MinecraftServer.currentTick + System.identityHashCode(this)) & 15) != 0 ? null : this.keepAlive.pendingKeepAlives.peek();
++            io.papermc.paper.util.KeepAlive.PendingKeepAlive oldest = com.minehx.hexa.ConfigManager.cheapEntityChecks && ((net.minecraft.server.MinecraftServer.currentTick + System.identityHashCode(this)) & 12) != 0 ? null : this.keepAlive.pendingKeepAlives.peek();
+             if (oldest != null && (currTime - oldest.txTimeNS()) > java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(KEEPALIVE_LIMIT)) {
+                 LOGGER.info("{} was kicked due to keepalive timeout!", this.playerProfile().name());
+                 this.disconnect(TIMEOUT_DISCONNECTION_MESSAGE, io.papermc.paper.connection.DisconnectionReason.TIMEOUT); // Paper - kick event cause
+diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+index b0d3ff915a400a609f100a8b665c14c371da9de7..1a0ee6fef8d86608dd3b392019cf97c5bbe091a2 100644
+--- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+@@ -407,12 +407,16 @@ public class ServerGamePacketListenerImpl
+         if (this.isDisconnected()) return; // Paper
+         this.hexa$ackBlockChanges();
+ 
+-        if (this.server.isPaused() || !this.tickPlayer()) {
++        // Hexa start - Tracker and connection looks on turn: timeouts and spam limits are measured in seconds
++        final boolean hexa$turns = com.minehx.hexa.ConfigManager.cheapEntityChecks && !this.server.isPaused();
++        if ((this.server.isPaused() || !this.tickPlayer()) && (!hexa$turns || (this.tickCount & 3) == 0)) {
++            final int hexa$ticks = hexa$turns ? 4 : 1;
+             this.keepConnectionAlive();
+-            this.chatSpamThrottler.tick();
+-            this.dropSpamThrottler.tick();
+-            this.tabSpamThrottler.tick(); // Paper - configurable tab spam limits
+-            this.recipeSpamPackets.tick(); // Paper - auto recipe limit
++            this.chatSpamThrottler.hexa$tick(hexa$ticks);
++            this.dropSpamThrottler.hexa$tick(hexa$ticks);
++            this.tabSpamThrottler.hexa$tick(hexa$ticks); // Paper - configurable tab spam limits
++            this.recipeSpamPackets.hexa$tick(hexa$ticks); // Paper - auto recipe limit
++            // Hexa end - Tracker and connection looks on turn
+             if (this.player.getLastActionTime() > 0L
+                 && this.server.playerIdleTimeout() > 0
+                 && Util.getMillis() - this.player.getLastActionTime() > TimeUnit.MINUTES.toMillis(this.server.playerIdleTimeout())
+diff --git a/net/minecraft/util/TickThrottler.java b/net/minecraft/util/TickThrottler.java
+index d989ccc765c2d7da5a378a18dfb994d7acf06fac..0d7e3322713edbd206af0e558182a1b7d6cb16da 100644
+--- a/net/minecraft/util/TickThrottler.java
++++ b/net/minecraft/util/TickThrottler.java
+@@ -25,6 +25,12 @@ public class TickThrottler {
+         // CraftBukkit end
+     }
+ 
++    // Hexa start - Tracker and connection looks on turn
++    public void hexa$tick(final int ticks) {
++        for (int val; (val = this.count.get()) > 0 && !this.count.compareAndSet(val, Math.max(0, val - ticks)); ) ;
++    }
++    // Hexa end - Tracker and connection looks on turn
++
+     public boolean isUnderThreshold() {
+         // CraftBukkit start - use thread-safe field access instead
+         return this.count.get() < this.threshold;

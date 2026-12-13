@@ -1,0 +1,280 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sat, 12 Dec 2026 03:55:27 -0600
+Subject: [PATCH] Group turns
+
+Work that only has to be done every few ticks was spread over the ticks: a few full player ticks, a tenth of the
+chunks, a fifth of the tracked entities in each. With 60 players the CPU caches had dropped the code and data again by
+the next tick, so each of these turns paid for loading them: 15 us for a full player tick, 40 us for a minecart.
+Everybody now takes their turn in the same tick, in groups of 128 players, 512 entities or 1024 chunks. Players also
+send their movement in the same tick, so that each viewer gets one batch for two ticks.
+
+Config: performance.group-turns
+
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
+index 291e20440b3f06be4c14be07474e8dbbee40e4a7..9d5146a24e2d53221383d6fb58960f7f4efd54f0 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
+@@ -758,7 +758,7 @@ public final class RegionizedPlayerChunkLoader {
+ 
+         void hexa$tick(final long time) {
+             final ChunkPos pos = this.player.chunkPosition();
+-            if (pos.x != this.lastChunkX || pos.z != this.lastChunkZ || (net.minecraft.server.MinecraftServer.currentTick + this.player.getId()) % 10 == 0) {
++            if (pos.x != this.lastChunkX || pos.z != this.lastChunkZ || (net.minecraft.server.MinecraftServer.currentTick + 5 + com.minehx.hexa.Turns.player(this.player.getId())) % 10 == 0) {
+                 this.update(); // can't invoke plugin logic
+             }
+             if (this.sendQueue.isEmpty() && this.tickingQueue.isEmpty() && this.generatingQueue.isEmpty()
+diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
+index 0e5d057484af5ba3f29600a447e29c548afe1674..94529deaf95ecf0f63fdb899e92faae9899046d2 100644
+--- a/net/minecraft/network/Connection.java
++++ b/net/minecraft/network/Connection.java
+@@ -500,7 +500,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+             // Hexa start - Tracker and connection looks on turn
+             // Every tick ended with a flush task for every player's event loop, and most of them had nothing to flush.
+             // Plugins may write to the channel without flushing, so do look now and then.
+-            if (flush && (this.hexa$unflushed || !com.minehx.hexa.ConfigManager.cheapEntityChecks || (this.tickCount & 3) == 0)) {
++            if (flush && (this.hexa$unflushed || !com.minehx.hexa.ConfigManager.cheapEntityChecks || ((com.minehx.hexa.ConfigManager.groupTurns ? net.minecraft.server.MinecraftServer.currentTick : this.tickCount) & 3) == 0)) {
+                 this.hexa$unflushed = false;
+                 this.flush();
+             }
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index b749eba3adbad0255942b9ebf5429736d4804a04..02f11c9fc3337da1a2f5a86693bea7a7b6807d98 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -1836,7 +1836,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+             long worldTime = level.getGameTime();
+             final ClientboundSetTimePacket worldPacket = new ClientboundSetTimePacket(worldTime, dayTime, doDaylight);
+             for (Player entityhuman : level.players()) {
+-                if (!(entityhuman instanceof ServerPlayer) || (!level.isForceTime() && (tickCount + entityhuman.getId()) % 20 != 0)) { // Purpur - Configurable daylight cycle
++                if (!(entityhuman instanceof ServerPlayer) || (!level.isForceTime() && (tickCount + com.minehx.hexa.Turns.player(entityhuman.getId())) % 20 != 0)) { // Purpur - Configurable daylight cycle
+                     continue;
+                 }
+                 ServerPlayer entityplayer = (ServerPlayer) entityhuman;
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index 8a4b9e3b07f95c2bab826e95f56e02298d749e63..d5cb2fc336e66906cdccf8c2e0b4c4a8d071d150 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -786,7 +786,11 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         final byte[] wait = this.hexa$spawnWait;
+         final int[] slots = this.hexa$collectedSlots;
+         int count = 0;
+-        for (int i = all ? 0 : Math.floorMod((int) this.level.getGameTime(), stride); i < size; i += stride) {
++        // Hexa start - Group turns
++        final int groups = all ? 1 : com.minehx.hexa.Turns.chunkGroups(size, stride);
++        final int group = all ? 0 : com.minehx.hexa.Turns.chunkGroup(Math.floorMod((int) this.level.getGameTime() + 1, stride), groups, stride);
++        for (int i = group < 0 ? size : group; i < size; i += groups) {
++        // Hexa end - Group turns
+             if (!all && wait[i] > 0) {
+                 --wait[i];
+                 continue;
+@@ -1303,6 +1307,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+ 
+         final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.entity.Entity> trackerEntities = entityLookup.trackerEntities;
+         final Entity[] trackerEntitiesRaw = trackerEntities.getRawDataUnchecked();
++        com.minehx.hexa.Turns.count(net.minecraft.server.MinecraftServer.currentTick, trackerEntities.size()); // Hexa - Group turns
+         this.hexa$prepareSlots(); // Hexa - Find tracker changes by slot
+         final boolean hexaParallel = this.hexa$parallelScan(trackerEntitiesRaw, trackerEntities.size()); // Hexa - Parallel entity tracker scan
+         final boolean hexaShared = this.hexa$prepareShared(); // Hexa - Shared broadcast frames
+@@ -1491,12 +1496,15 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+     private static volatile long[][] hexaGroups = new long[0][];
+ 
+     // Slots whose number modulo period equals group. Cached for the period last used.
++    private static boolean hexaGrouped; // Hexa - Group turns
++
+     private static long[] hexa$groupMask(final int period, final int group, final int words) {
+         long[][] groups = hexaGroups;
+-        if (groups.length != period || groups[0].length < words) {
++        if (groups.length != period || groups[0].length < words || hexaGrouped != com.minehx.hexa.ConfigManager.groupTurns) {
++            hexaGrouped = com.minehx.hexa.ConfigManager.groupTurns; // Hexa - Group turns
+             groups = new long[period][Math.max(words, 32)];
+             for (int slot = 0; slot < groups[0].length << 6; ++slot) {
+-                groups[slot % period][slot >>> 6] |= 1L << slot;
++                groups[hexaGrouped ? (slot >>> 7) * 2 % period : slot % period][slot >>> 6] |= 1L << slot; // Hexa - Group turns: on the ticks on which players send their movement
+             }
+             hexaGroups = groups;
+         }
+@@ -1986,7 +1994,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                 return;
+             }
+             final int tick = net.minecraft.server.MinecraftServer.currentTick;
+-            if (((tick + this.entity.getId()) & 7) == 0) {
++            if (((tick + 1 + com.minehx.hexa.Turns.player(this.entity.getId())) & 7) == 0) { // Hexa - Group turns
+                 far = this.hexa$classify(far, period, distance);
+             }
+             if (far == null || far.viewers.length == 0) {
+@@ -2334,6 +2342,10 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             return any != 0L;
+         }
+ 
++        private int hexa$turn() { // Hexa - Group turns
++            return net.minecraft.server.MinecraftServer.currentTick + 3 + com.minehx.hexa.Turns.entity(this.entity.getId());
++        }
++
+         /** Whether the viewers have the current state of this entity. */
+         public boolean hexa$isUpToDate() { // Hexa - Sleeping entities
+             return this.serverEntity.hexa$unchangedSinceSent();
+@@ -2363,7 +2375,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             // Hexa start - Tracker looks on turn
+             // Viewers are looked at every few ticks unless the entity went far. Find out that it is not this entity's turn
+             // before loading the lists of its chunk.
+-            final int turn = net.minecraft.server.MinecraftServer.currentTick + this.entity.getId();
++            final int turn = this.hexa$turn();
+             if (this.lastChunkUpdate != -1L && this.lastTrackedChunk != null
+                 && turn % com.minehx.hexa.ConfigManager.trackerChangeInterval != 0 && turn % com.minehx.hexa.ConfigManager.trackerUpdateInterval != 0) {
+                 if (this.entity.hexa$sleepUntil >= net.minecraft.server.MinecraftServer.currentTick) {
+@@ -2396,7 +2408,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                 if (changeInterval > 1 && this.lastTrackedChunk == chunk) {
+                     final double cdx = this.entity.getX() - this.hexa$lastFullX;
+                     final double cdz = this.entity.getZ() - this.hexa$lastFullZ;
+-                    if (cdx * cdx + cdz * cdz < 4.0 && (net.minecraft.server.MinecraftServer.currentTick + this.entity.getId()) % changeInterval != 0) {
++                    if (cdx * cdx + cdz * cdz < 4.0 && this.hexa$turn() % changeInterval != 0) {
+                         return false; // deferred: moonrise$tick would return early as well
+                     }
+                 }
+@@ -2405,7 +2417,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             final int hexaInterval = com.minehx.hexa.ConfigManager.trackerUpdateInterval;
+             final double mdx = this.entity.getX() - this.hexa$lastFullX;
+             final double mdz = this.entity.getZ() - this.hexa$lastFullZ;
+-            if (!listChanged && hexaInterval > 1 && mdx * mdx + mdz * mdz < 4.0 && (net.minecraft.server.MinecraftServer.currentTick + this.entity.getId()) % hexaInterval != 0) {
++            if (!listChanged && hexaInterval > 1 && mdx * mdx + mdz * mdz < 4.0 && this.hexa$turn() % hexaInterval != 0) {
+                 return false; // throttled: moonrise$tick would return early as well
+             }
+             // Hexa start - Find tracker changes by slot
+@@ -2508,7 +2520,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             if (hexaChange > 1 && lastChunkUpdate != currChunkUpdate && lastTrackedChunk == chunk && lastChunkUpdate != -1) {
+                 final double cdx = this.entity.getX() - this.hexa$lastFullX;
+                 final double cdz = this.entity.getZ() - this.hexa$lastFullZ;
+-                if (cdx * cdx + cdz * cdz < 4.0 && (net.minecraft.server.MinecraftServer.currentTick + this.entity.getId()) % hexaChange != 0) {
++                if (cdx * cdx + cdz * cdz < 4.0 && this.hexa$turn() % hexaChange != 0) {
+                     return;
+                 }
+             }
+@@ -2525,7 +2537,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             if (hexaInterval > 1 && lastChunkUpdate == currChunkUpdate && lastTrackedChunk == chunk) {
+                 final double mdx = this.entity.getX() - this.hexa$lastFullX;
+                 final double mdz = this.entity.getZ() - this.hexa$lastFullZ;
+-                if (mdx * mdx + mdz * mdz < 4.0 && (net.minecraft.server.MinecraftServer.currentTick + this.entity.getId()) % hexaInterval != 0) {
++                if (mdx * mdx + mdz * mdz < 4.0 && this.hexa$turn() % hexaInterval != 0) {
+                     return;
+                 }
+             }
+diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
+index ec26225dee44561e24b9302198c91fcfadeb8f84..68e988d5718d9a9c74544547aadc403b6f62c688 100644
+--- a/net/minecraft/server/level/ServerChunkCache.java
++++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -179,7 +179,11 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+         if (batch > 1) {
+             final long now = world.getGameTime();
+             int visited = 0;
+-            for (int i = (int) Math.floorMod(now + Math.floorDiv(now, (long) batch), (long) batch); i < size; i += batch) {
++            // Hexa start - Group turns
++            final int groups = com.minehx.hexa.Turns.chunkGroups(size, batch);
++            final int group = com.minehx.hexa.Turns.chunkGroup((int) Math.floorMod(now + Math.floorDiv(now, (long) batch), (long) batch), groups, batch);
++            for (int i = group < 0 ? size : group; i < size; i += groups) {
++            // Hexa end - Group turns
+                 final LevelChunk chunk = raw[i];
+                 world.tickChunk(chunk, hexaRange > 0 && randomTickSpeed > 0 && !this.hexa$playerWithin(chunk, hexaRange) ? 0 : randomTickSpeed * batch);
+                 if ((visited++ & 7) == 0) {
+diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
+index b63c3f620a01cec93858e3b633b959d03ce4882d..45b2e6057e1fde928021c314eb1f33d7aec5e65c 100644
+--- a/net/minecraft/server/level/ServerEntity.java
++++ b/net/minecraft/server/level/ServerEntity.java
+@@ -94,6 +94,8 @@ public class ServerEntity {
+         this.lastSentYHeadRot = Mth.packDegrees(entity.getYHeadRot());
+         this.wasOnGround = entity.onGround();
+         this.trackedDataValues = entity.getEntityData().getNonDefaultValues();
++        // Hexa - Group turns: players send their movement every other tick, all of them in the same one, so that viewers get one batch
++        if (entity instanceof ServerPlayer && com.minehx.hexa.ConfigManager.groupTurns) this.tickCount = Math.floorMod(net.minecraft.server.MinecraftServer.currentTick + com.minehx.hexa.Turns.player(entity.getId()), 60);
+     }
+ 
+     // Paper start - fix desync when a player is added to the tracker
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index b2302557b285b7f2b6dc36c1acd172cd3c74c514..d08e6022aa0adad40a90214ce572662b2e65c8ba 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -728,6 +728,11 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+             this.joining = false;
+         }
+         // CraftBukkit end
++        // Hexa start - Group turns: much of a player's tick runs on multiples of 10 and 20 of this counter
++        if (com.minehx.hexa.ConfigManager.groupTurns) {
++            this.tickCount += Math.floorMod(net.minecraft.server.MinecraftServer.currentTick + com.minehx.hexa.Turns.player(this.getId()) - this.tickCount, 20);
++        }
++        // Hexa end - Group turns
+         this.connection.tickClientLoadTimeout();
+         this.gameMode.tick();
+         this.wardenSpawnTracker.tick();
+diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+index 1a0ee6fef8d86608dd3b392019cf97c5bbe091a2..bfed0e0c3009f211be388be03b2953c75db8081e 100644
+--- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+@@ -409,7 +409,7 @@ public class ServerGamePacketListenerImpl
+ 
+         // Hexa start - Tracker and connection looks on turn: timeouts and spam limits are measured in seconds
+         final boolean hexa$turns = com.minehx.hexa.ConfigManager.cheapEntityChecks && !this.server.isPaused();
+-        if ((this.server.isPaused() || !this.tickPlayer()) && (!hexa$turns || (this.tickCount & 3) == 0)) {
++        if ((this.server.isPaused() || !this.tickPlayer()) && (!hexa$turns || ((com.minehx.hexa.ConfigManager.groupTurns ? MinecraftServer.currentTick : this.tickCount) & 3) == 0)) {
+             final int hexa$ticks = hexa$turns ? 4 : 1;
+             this.keepConnectionAlive();
+             this.chatSpamThrottler.hexa$tick(hexa$ticks);
+diff --git a/net/minecraft/world/entity/Mob.java b/net/minecraft/world/entity/Mob.java
+index 250a6823c28ccfacfa59fd91c3d91c7c72cb4bfe..a2acc2dc726af2efb7c24a8ffd678c821cf06252 100644
+--- a/net/minecraft/world/entity/Mob.java
++++ b/net/minecraft/world/entity/Mob.java
+@@ -795,7 +795,7 @@ public abstract class Mob extends LivingEntity implements EquipmentUser, Leashab
+             // Every mob searched for its nearest player every tick. Check every N ticks (staggered by id); a hard
+             // despawn waits at most N-1 ticks and the random soft-despawn chance is scaled by N to keep its rate.
+             final int hexaInterval = com.minehx.hexa.ConfigManager.despawnCheckInterval * (this.hexa$recentlyFrozen() ? 10 : 1); // Hexa - Mob AI mode: frozen mobs check 10x less often
+-            if (hexaInterval > 1 && (this.tickCount + this.getId()) % hexaInterval != 0) {
++            if (hexaInterval > 1 && (this.hexa$recentlyFrozen() ? net.minecraft.server.MinecraftServer.currentTick + com.minehx.hexa.Turns.entity(this.getId()) : this.tickCount + this.getId()) % hexaInterval != 0) { // Hexa - Group turns
+                 return;
+             }
+             // Hexa end - Staggered despawn checks
+@@ -875,8 +875,7 @@ public abstract class Mob extends LivingEntity implements EquipmentUser, Leashab
+         if (com.minehx.hexa.ConfigManager.sleepingEntities && this.invulnerableTime <= 0) {
+             final int interval = com.minehx.hexa.ConfigManager.despawnCheckInterval * 10;
+             final int now = net.minecraft.server.MinecraftServer.currentTick;
+-            // The despawn check is due in the tick that starts with (tickCount + id) % interval == 0.
+-            this.hexa$sleepUntil = now + Math.floorMod(-(this.tickCount + this.getId()), interval) - 1;
++            this.hexa$sleepUntil = now + Math.floorMod(-(now + com.minehx.hexa.Turns.entity(this.getId())), interval) - 1; // Hexa - Group turns
+         }
+     }
+ 
+diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
+index d6163d84156514c16f976e8a249193e32dfbb3af..8902afcb44395ce0a1ca3b11f61bac6d295111ac 100644
+--- a/net/minecraft/world/entity/player/Player.java
++++ b/net/minecraft/world/entity/player/Player.java
+@@ -552,7 +552,7 @@ public abstract class Player extends Avatar implements ContainerUser {
+         // Hexa - Staggered pickup scans: the touch scan (items, xp, arrows) queried every entity around every player
+         // every tick; in crowds that is mostly other players. Scan every N ticks, staggered per player.
+         final int hexaPickup = com.minehx.hexa.ConfigManager.pickupInterval;
+-        if (this.getHealth() > 0.0F && !this.isSpectator() && (hexaPickup <= 1 || (this.tickCount + this.getId()) % hexaPickup == 0)) {
++        if (this.getHealth() > 0.0F && !this.isSpectator() && (hexaPickup <= 1 || (com.minehx.hexa.ConfigManager.groupTurns ? this.tickCount : this.tickCount + this.getId()) % hexaPickup == 0)) {
+             AABB aabb;
+             if (this.isPassenger() && !this.getVehicle().isRemoved()) {
+                 aabb = this.getBoundingBox().minmax(this.getVehicle().getBoundingBox()).inflate(1.0, 0.0, 1.0);
+diff --git a/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java b/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
+index 97cdb5a203f8bbcf6793baf97a39ba56a6b1deea..436ece67e5b9005c14484699c72315f68d9b661c 100644
+--- a/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
++++ b/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
+@@ -309,8 +309,9 @@ public abstract class AbstractMinecart extends VehicleEntity {
+                 // Hexa start - Sleeping entities: look at the rail every fourth tick
+                 if (com.minehx.hexa.ConfigManager.sleepingEntities && (this.getClass() == Minecart.class || this.getClass() == MinecartChest.class)
+                     && (this.moonrise$getTrackedEntity() == null || this.moonrise$getTrackedEntity().hexa$isUpToDate())) {
+-                    this.hexa$sleepUntil = net.minecraft.server.MinecraftServer.currentTick + Math.min(3, this.hexa$restTicks);
+-                    this.hexa$restTicks -= Math.min(3, this.hexa$restTicks);
++                    final int ticks = Math.min(3 - Math.floorMod(net.minecraft.server.MinecraftServer.currentTick + com.minehx.hexa.Turns.entity(this.getId()), 4), this.hexa$restTicks); // Hexa - Group turns
++                    this.hexa$sleepUntil = net.minecraft.server.MinecraftServer.currentTick + ticks;
++                    this.hexa$restTicks -= ticks;
+                 }
+                 // Hexa end - Sleeping entities
+                 return true;
+@@ -340,7 +341,7 @@ public abstract class AbstractMinecart extends VehicleEntity {
+         this.hexa$restYaw = yaw;
+         if (motion.x != 0.0 || motion.z != 0.0) this.setDeltaMovement(0.0, motion.y, 0.0); // drag never quite gets it to zero
+         this.hexa$restMotion = this.getDeltaMovement();
+-        this.hexa$restTicks = 19;
++        this.hexa$restTicks = 19 - Math.floorMod(net.minecraft.server.MinecraftServer.currentTick + com.minehx.hexa.Turns.entity(this.getId()), 20); // Hexa - Group turns
+     }
+     // Hexa end - Resting minecarts
+ 

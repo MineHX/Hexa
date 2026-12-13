@@ -1,9 +1,9 @@
 name: HostBench
 version: 1.0
-main: dev.pulsemc.bench.HostBench
+main: com.minehx.bench.HostBench
 api-version: '1.21'
-depend: [PulseBench, MoveListenerSample]
+depend: [HexaBench, MoveListenerSample]
 commands:
   hostbench:
-    permission: pulsebench.admin
+    permission: hexabench.admin
     usage: /hostbench <suite name bots seconds rounds [parallel] | threads name bots seconds cpus:threads,... | toggle name bots seconds [class#]field [rounds] | run label bots seconds [mode]>

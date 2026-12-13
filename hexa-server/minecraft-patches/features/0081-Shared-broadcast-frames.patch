@@ -1,0 +1,653 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 22:07:04 -0600
+Subject: [PATCH] Shared broadcast frames
+
+In a crowd every player's movement goes to every other player. Each packet was
+queued once per viewer on the tick thread and encoded, framed and buffered once
+per viewer on the network threads: about a million of each per update with 1000
+players in one place, which overloaded both and timed everyone out.
+
+Entity broadcasts are now encoded once per tick and world into a shared batch,
+with a bit mask of viewers per packet. Every viewer gets one outbox entry, and
+the network thread copies that viewer's byte ranges into a single buffer.
+Connections with plugin handlers in the pipeline, and packets that are encoded
+per player or compressed, still get normal packets in the same order.
+
+Far and crowd viewers are grouped by tick, each group with its own delta base,
+so throttled updates stay small relative moves.
+
+Config: performance.network.shared-broadcast-frames
+
+diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
+index 51d352442d379ea8b0840bef615d840810799bd0..2ad53e88ab6f508190ea194fd35e3ef9c616d68c 100644
+--- a/net/minecraft/network/Connection.java
++++ b/net/minecraft/network/Connection.java
+@@ -3,6 +3,7 @@ package net.minecraft.network;
+ import com.google.common.collect.Queues;
+ import com.mojang.logging.LogUtils;
+ import io.netty.bootstrap.Bootstrap;
++import io.netty.buffer.ByteBuf;
+ import io.netty.channel.Channel;
+ import io.netty.channel.ChannelException;
+ import io.netty.channel.ChannelFuture;
+@@ -480,7 +481,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+     // Hexa start - Fast entity broadcast
+     // Main thread, game protocol, nothing queued ahead: the packet goes straight into the outbox, exactly where
+     // send() would put it for these packet types. Otherwise returns false and the caller uses send().
+-    public boolean hexa$fastSend(final Packet<?> packet) {
++    public boolean hexa$fastSend(final Object packet) { // Hexa - Shared broadcast frames: a Packet or a SharedFrames.View
+         if (this.isPending || this.channel == null || !this.channel.isOpen() || this.packetListener == null
+             || this.packetListener.protocol() != ConnectionProtocol.PLAY || !this.pendingActions.isEmpty()) {
+             return false;
+@@ -524,6 +525,8 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+                     final Object queued = batch.get(i);
+                     if (queued instanceof HexaQueued withListener) {
+                         this.doSendPacket(withListener.packet(), withListener.listener(), false);
++                    } else if (queued instanceof com.minehx.hexa.network.SharedFrames.View view) { // Hexa - Shared broadcast frames
++                        this.hexa$writeShared(view);
+                     } else {
+                         this.doSendPacket((Packet<?>) queued, null, false);
+                     }
+@@ -541,6 +544,93 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+     }
+     // Hexa end - Main thread network outbox
+ 
++    // Hexa start - Shared broadcast frames
++    // Event loop only. Copies this viewer's already encoded frames into one buffer and writes it where the frame
++    // encoder would have (so encryption still applies).
++    private void hexa$writeShared(final com.minehx.hexa.network.SharedFrames.View view) {
++        if (!this.isConnected()) {
++            return;
++        }
++        final com.minehx.hexa.network.SharedFrames.Batch batch = view.batch();
++        final int slot = view.slot();
++        final int frames = batch.frames();
++        if (!this.hexa$canWriteShared(batch.compressed())) {
++            for (int i = batch.next(slot, 0); i < frames; i = batch.next(slot, i + 1)) {
++                this.doSendPacket(batch.packet(i), null, false);
++            }
++            return;
++        }
++        int size = 0;
++        for (int i = batch.next(slot, 0); i < frames;) {
++            final int end = Math.max(i + 1, batch.runEnd(slot, i));
++            size += batch.start(end) - batch.start(i);
++            i = batch.next(slot, end);
++        }
++        final ChannelHandlerContext framed = this.channel.pipeline().context("prepender");
++        ByteBuf buffer = null;
++        for (int i = batch.next(slot, 0); i < frames;) {
++            if (batch.isPlain(i)) {
++                if (buffer != null) {
++                    framed.write(buffer, this.channel.voidPromise());
++                    buffer = null;
++                }
++                this.doSendPacket(batch.packet(i), null, false);
++                i = batch.next(slot, i + 1);
++                continue;
++            }
++            final int end = batch.runEnd(slot, i);
++            final int from = batch.start(i);
++            final int length = batch.start(end) - from;
++            if (buffer == null) {
++                buffer = this.channel.alloc().directBuffer(size);
++            }
++            buffer.writeBytes(batch.bytes(), from, length);
++            size -= length;
++            i = batch.next(slot, end);
++        }
++        if (buffer != null) {
++            framed.write(buffer, this.channel.voidPromise());
++        }
++    }
++
++    // Only when nothing but the server's own encoders would touch these packets: a plugin handler (protocol
++    // translation, packet listeners) needs to see the packets themselves.
++    private static volatile boolean hexaSharedFallbackLogged;
++
++    private boolean hexa$canWriteShared(final boolean compressed) {
++        if (!this.channel.getClass().getName().startsWith("io.netty.")) {
++            return false;
++        }
++        boolean encoder = false;
++        boolean prepender = false;
++        boolean compress = false;
++        for (final java.util.Map.Entry<String, ChannelHandler> entry : this.channel.pipeline()) {
++            final ChannelHandler handler = entry.getValue();
++            if (!(handler instanceof ChannelOutboundHandler)) {
++                continue;
++            }
++            if (handler instanceof PacketEncoder<?> packetEncoder) {
++                encoder = packetEncoder.getClass() == PacketEncoder.class && packetEncoder.hexa$isPlay();
++            } else if (handler.getClass() == Varint21LengthFieldPrepender.class) {
++                prepender = "prepender".equals(entry.getKey());
++            } else if (handler.getClass() == CompressionEncoder.class) {
++                compress = true;
++            } else if (handler.getClass() != FlowControlHandler.class
++                && handler.getClass() != io.netty.handler.timeout.IdleStateHandler.class
++                && handler.getClass() != io.netty.handler.timeout.ReadTimeoutHandler.class
++                && handler.getClass() != io.netty.handler.flush.FlushConsolidationHandler.class
++                && !handler.getClass().getName().startsWith("net.minecraft.network.")) {
++                if (!hexaSharedFallbackLogged) {
++                    hexaSharedFallbackLogged = true;
++                    LOGGER.info("Shared broadcast frames: {} handles outgoing packets, so connections that have it get normal packets", handler.getClass().getName());
++                }
++                return false;
++            }
++        }
++        return encoder && prepender && compress == compressed;
++    }
++    // Hexa end - Shared broadcast frames
++
+     private void sendPacket(Packet<?> packet, @Nullable ChannelFutureListener sendListener, boolean flush) {
+         this.sentPackets++;
+         if (this.channel.eventLoop().inEventLoop()) {
+diff --git a/net/minecraft/network/PacketEncoder.java b/net/minecraft/network/PacketEncoder.java
+index 7ed5365ffe551b9c9462a17d0a13eb2efc950cb9..c8786c29070bb04458e0a6bac81dc25b42669713 100644
+--- a/net/minecraft/network/PacketEncoder.java
++++ b/net/minecraft/network/PacketEncoder.java
+@@ -17,6 +17,10 @@ public class PacketEncoder<T extends PacketListener> extends MessageToByteEncode
+         this.protocolInfo = protocolInfo;
+     }
+ 
++    boolean hexa$isPlay() { // Hexa - Shared broadcast frames
++        return this.protocolInfo.id() == ConnectionProtocol.PLAY;
++    }
++
+     // One byte for the uncompressed marker and up to three for the frame length.
+     static final int HEXA_FRAME_PREFIX = Varint21LengthFieldPrepender.MAX_VARINT21_BYTES + 1;
+ 
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index 253c372cdb7c9b4d12fae058f718d250d491056a..5769974e75462a988695758e1c8ae1d24076073d 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1223,6 +1223,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.entity.Entity> trackerEntities = entityLookup.trackerEntities;
+         final Entity[] trackerEntitiesRaw = trackerEntities.getRawDataUnchecked();
+         final boolean hexaParallel = this.hexa$parallelScan(trackerEntitiesRaw, trackerEntities.size()); // Hexa - Parallel entity tracker scan
++        final boolean hexaShared = this.hexa$prepareShared(); // Hexa - Shared broadcast frames
+         for (int i = 0, len = trackerEntities.size(); i < len; ++i) {
+             final Entity entity = trackerEntitiesRaw[i];
+             final ChunkMap.TrackedEntity tracker = ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity)entity).moonrise$getTrackedEntity();
+@@ -1239,10 +1240,100 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                 tracker.serverEntity.sendChanges();
+             }
+             if (tracker.hexa$hasStale) tracker.hexa$flushStale(); // Hexa - Far viewer throttle
++            if (hexaShared && entity instanceof ServerPlayer || tracker.hexa$far != null) tracker.hexa$farTick(); // Hexa - Shared broadcast frames
+         }
++        // Hexa start - Shared broadcast frames
++        this.hexa$frames.seal(this.level);
++        this.hexa$farFrames.seal(this.level);
++        // Hexa end - Shared broadcast frames
+     }
+     // Paper end - optimise entity tracker
+ 
++    // Hexa start - Shared broadcast frames
++    public final com.minehx.hexa.network.SharedFrames hexa$frames = new com.minehx.hexa.network.SharedFrames();
++    // Throttled updates go into their own batch, so the frames a viewer gets from either one stay in long runs.
++    final com.minehx.hexa.network.SharedFrames hexa$farFrames = new com.minehx.hexa.network.SharedFrames();
++    private long[] hexa$scratch = HEXA_NO_BITS;
++    private double[] hexa$slotX = new double[0];
++    private double[] hexa$slotZ = new double[0];
++
++    /** A cleared player slot mask, valid until the next call. */
++    public long[] hexa$scratchMask() {
++        final int words = (HEXA_SLOT_OWNERS.length + 63) >>> 6;
++        if (this.hexa$scratch.length != words) {
++            this.hexa$scratch = new long[words];
++        } else {
++            java.util.Arrays.fill(this.hexa$scratch, 0L);
++        }
++        return this.hexa$scratch;
++    }
++
++    // Copies player positions into arrays indexed by slot, so distance checks don't have to load every viewer.
++    private boolean hexa$prepareShared() {
++        if (!com.minehx.hexa.ConfigManager.fastBroadcast || !com.minehx.hexa.network.SharedFrames.canRecord(this.level)) {
++            return false;
++        }
++        final ServerPlayer[] owners = HEXA_SLOT_OWNERS;
++        if (this.hexa$slotX.length < owners.length) {
++            this.hexa$slotX = new double[owners.length];
++            this.hexa$slotZ = new double[owners.length];
++        }
++        for (final ServerPlayer player : this.level.players()) {
++            final int slot = player.hexa$trackerSlot;
++            if (slot >= 0 && slot < this.hexa$slotX.length) {
++                this.hexa$slotX[slot] = player.getX();
++                this.hexa$slotZ[slot] = player.getZ();
++            }
++        }
++        return true;
++    }
++
++    private static volatile long[][] hexaGroups = new long[0][];
++
++    // Slots whose number modulo period equals group. Cached for the period last used.
++    private static long[] hexa$groupMask(final int period, final int group, final int words) {
++        long[][] groups = hexaGroups;
++        if (groups.length != period || groups[0].length < words) {
++            groups = new long[period][Math.max(words, 32)];
++            for (int slot = 0; slot < groups[0].length << 6; ++slot) {
++                groups[slot % period][slot >>> 6] |= 1L << slot;
++            }
++            hexaGroups = groups;
++        }
++        return groups[group];
++    }
++
++    // Far viewers of one player. They are split into one group per tick of the period, and each group has its own
++    // delta base, so a throttled update is a normal small relative move instead of an absolute position.
++    static final class HexaFar {
++        final int period;
++        long[] viewers = HEXA_NO_BITS;
++        long[] joined = HEXA_NO_BITS; // viewers that have received their group's base
++        final long[] x, y, z;
++        final byte[] yRot, xRot, head;
++        final boolean[] ground;
++
++        HexaFar(final int period) {
++            this.period = period;
++            this.x = new long[period];
++            this.y = new long[period];
++            this.z = new long[period];
++            this.yRot = new byte[period];
++            this.xRot = new byte[period];
++            this.head = new byte[period];
++            this.ground = new boolean[period];
++        }
++
++        void clear(final int slot) {
++            final int word = slot >>> 6;
++            if (word < this.viewers.length) {
++                this.viewers[word] &= ~(1L << slot);
++                this.joined[word] &= ~(1L << slot);
++            }
++        }
++    }
++    // Hexa end - Shared broadcast frames
++
+     // Hexa start - Parallel entity tracker scan
+     // Checking every tracked entity against every nearby player is the bulk of the tracker, and almost every pair is
+     // unchanged from the last tick. Worker threads run that read-only check while the main thread waits (nothing else
+@@ -1458,11 +1549,13 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+ 
+     // Hexa start - Tracker seen bits
+     private static final long[] HEXA_NO_BITS = new long[0];
+-    static volatile ServerPlayer[] HEXA_SLOT_OWNERS = new ServerPlayer[128]; // Hexa - Parallel world ticking: volatile
+-    private static final it.unimi.dsi.fastutil.ints.IntArrayList HEXA_FREE_SLOTS = new it.unimi.dsi.fastutil.ints.IntArrayList();
++    public static volatile ServerPlayer[] HEXA_SLOT_OWNERS = new ServerPlayer[128]; // Hexa - Parallel world ticking: volatile
++    // Hexa - Shared broadcast frames: freed slots (with the tick they were freed) are reused only after every batch
++    // that may still name them was sealed, so a new player can't receive frames meant for the previous owner.
++    private static final java.util.ArrayDeque<int[]> HEXA_FREE_SLOTS = new java.util.ArrayDeque<>();
+     private static int hexaNextSlot;
+ 
+-    static int hexa$slotOf(final ServerPlayer player) {
++    public static int hexa$slotOf(final ServerPlayer player) {
+         int slot = player.hexa$trackerSlot;
+         if (slot >= 0 && HEXA_SLOT_OWNERS[slot] == player) {
+             return slot;
+@@ -1472,7 +1565,8 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         if (slot >= 0 && HEXA_SLOT_OWNERS[slot] == player) {
+             return slot;
+         }
+-        slot = HEXA_FREE_SLOTS.isEmpty() ? hexaNextSlot++ : HEXA_FREE_SLOTS.popInt();
++        final int[] free = HEXA_FREE_SLOTS.peekFirst();
++        slot = free == null || net.minecraft.server.MinecraftServer.currentTick - free[1] < 3 ? hexaNextSlot++ : HEXA_FREE_SLOTS.pollFirst()[0];
+         if (slot >= HEXA_SLOT_OWNERS.length) {
+             HEXA_SLOT_OWNERS = java.util.Arrays.copyOf(HEXA_SLOT_OWNERS, HEXA_SLOT_OWNERS.length * 2);
+         }
+@@ -1490,7 +1584,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         final int slot = player.hexa$trackerSlot;
+         if (slot >= 0 && HEXA_SLOT_OWNERS[slot] == player) {
+             HEXA_SLOT_OWNERS[slot] = null;
+-            HEXA_FREE_SLOTS.add(slot);
++            HEXA_FREE_SLOTS.addLast(new int[]{slot, net.minecraft.server.MinecraftServer.currentTick});
+         }
+         player.hexa$trackerSlot = -1;
+         }
+@@ -1526,6 +1620,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             }
+             this.hexa$seen[word] |= 1L << slot;
+             this.hexa$clearStale(slot); // Hexa - Far viewer throttle: a new pairing sends the full state
++            if (this.hexa$far != null) this.hexa$far.clear(slot); // Hexa - Shared broadcast frames
+         }
+ 
+         private void hexa$clearSeen(final ServerPlayer player) {
+@@ -1534,9 +1629,241 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                 this.hexa$seen[slot >>> 6] &= ~(1L << slot);
+             }
+             if (slot >= 0) this.hexa$clearStale(slot); // Hexa - Far viewer throttle
++            if (slot >= 0 && this.hexa$far != null) this.hexa$far.clear(slot); // Hexa - Shared broadcast frames
+         }
+         // Hexa end - Tracker seen bits
+ 
++        // Hexa start - Shared broadcast frames
++        @Nullable HexaFar hexa$far;
++
++        // The seen bits, checked against seenBy (bits can be left over from released slots).
++        private long[] hexa$seenMask() {
++            int count = 0;
++            for (final long word : this.hexa$seen) {
++                count += Long.bitCount(word);
++            }
++            if (count != this.seenBy.size()) {
++                java.util.Arrays.fill(this.hexa$seen, 0L);
++                for (final ServerPlayerConnection connection : this.seenBy) {
++                    final int slot = hexa$slotOf(connection.getPlayer());
++                    if ((slot >>> 6) >= this.hexa$seen.length) {
++                        this.hexa$seen = java.util.Arrays.copyOf(this.hexa$seen, Math.max((slot >>> 6) + 1, this.hexa$seen.length * 2));
++                    }
++                    this.hexa$seen[slot >>> 6] |= 1L << slot;
++                }
++            }
++            return this.hexa$seen;
++        }
++
++        private static boolean hexa$isMovement(final Packet<?> packet) {
++            return packet instanceof net.minecraft.network.protocol.game.ClientboundMoveEntityPacket
++                || packet instanceof net.minecraft.network.protocol.game.ClientboundRotateHeadPacket
++                || packet instanceof net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket;
++        }
++
++        private void hexa$record(final Packet<? super ClientGamePacketListener> packet) {
++            long[] mask = this.hexa$seenMask();
++            int words = mask.length;
++            final HexaFar far = this.hexa$far;
++            if (far != null && far.viewers.length != 0 && hexa$isMovement(packet)) {
++                final long[] near = ChunkMap.this.hexa$scratchMask();
++                words = Math.min(words, near.length);
++                for (int i = 0; i < words; ++i) {
++                    near[i] = i < far.viewers.length ? mask[i] & ~far.viewers[i] : mask[i];
++                }
++                mask = near;
++            }
++            hexa$count(ChunkMap.this.hexa$frames.add(ChunkMap.this.level, packet, mask, words));
++        }
++
++        private static void hexa$count(final int sent) {
++            if (sent != 0) {
++                com.minehx.hexa.metrics.Metrics.logicalCounter.addAndGet(sent);
++            }
++        }
++
++        // Sends to a set of far viewers: shared if possible, one by one otherwise (a packet listener was registered or
++        // the setting was turned off while viewers were throttled).
++        private void hexa$sendFar(final Packet<? super ClientGamePacketListener> packet, final long[] mask) {
++            if (com.minehx.hexa.network.HexaBuffer.canFastBroadcast(packet) && com.minehx.hexa.network.SharedFrames.canRecord(ChunkMap.this.level)) {
++                hexa$count(ChunkMap.this.hexa$farFrames.add(ChunkMap.this.level, packet, mask, mask.length));
++                return;
++            }
++            for (final ServerPlayerConnection connection : this.seenBy) {
++                final int slot = connection.getPlayer().hexa$trackerSlot;
++                if (slot >= 0 && (slot >>> 6) < mask.length && (mask[slot >>> 6] & (1L << slot)) != 0L) {
++                    connection.send(packet);
++                }
++            }
++        }
++
++        // Absolute position at the server's current delta base: later relative moves decode correctly from it.
++        private void hexa$syncFar(final long[] mask) {
++            this.hexa$sendFar(new net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket(this.entity.getId(),
++                new net.minecraft.world.entity.PositionMoveRotation(this.serverEntity.hexa$positionBase(), this.entity.getDeltaMovement(), this.entity.getYRot(), this.entity.getXRot()),
++                this.entity.onGround()), mask);
++            this.hexa$sendFar(new net.minecraft.network.protocol.game.ClientboundRotateHeadPacket(this.entity, this.serverEntity.hexa$sentYHeadRot()), mask);
++        }
++
++        private static boolean hexa$any(final long[] mask) {
++            for (final long word : mask) {
++                if (word != 0L) {
++                    return true;
++                }
++            }
++            return false;
++        }
++
++        // Runs after sendChanges. Viewers beyond the far (or crowd) distance are left out of the player's regular
++        // movement packets; each of them gets the accumulated change on its own tick of the period instead.
++        void hexa$farTick() {
++            HexaFar far = this.hexa$far;
++            int interval = 1;
++            double distance = 0.0;
++            if (!this.seenBy.isEmpty() && this.entity instanceof ServerPlayer && !this.entity.isPassenger() && !this.entity.isVehicle()
++                && com.minehx.hexa.ConfigManager.sharedFrames && com.minehx.hexa.ConfigManager.fastBroadcast) {
++                interval = com.minehx.hexa.ConfigManager.farTrackInterval;
++                distance = com.minehx.hexa.ConfigManager.farTrackDistance;
++                final int crowd = com.minehx.hexa.ConfigManager.crowdTrackInterval;
++                final int crowdViewers = com.minehx.hexa.ConfigManager.crowdTrackViewers;
++                // Leave crowd mode a bit later than it starts, so a player at the limit doesn't flip every tick.
++                if (crowd > 1 && crowd >= interval && this.seenBy.size() >= (far != null && far.period == crowd * 2 ? crowdViewers - (crowdViewers >> 3) : crowdViewers)) {
++                    interval = crowd;
++                    distance = Math.min(distance, com.minehx.hexa.ConfigManager.crowdTrackDistance);
++                }
++            }
++            final int period = interval * 2; // intervals count movement updates, which players send every second tick
++            if (far != null && (interval <= 1 || far.period != period)) {
++                this.hexa$far = null;
++                if (hexa$any(far.viewers)) {
++                    this.hexa$syncFar(far.viewers);
++                }
++                far = null;
++            }
++            if (interval <= 1) {
++                return;
++            }
++            final int tick = net.minecraft.server.MinecraftServer.currentTick;
++            if (((tick + this.entity.getId()) & 7) == 0) {
++                far = this.hexa$classify(far, period, distance);
++            }
++            if (far == null || far.viewers.length == 0) {
++                return;
++            }
++
++            final int group = Math.floorMod(tick, period);
++            final long[] groupMask = hexa$groupMask(period, group, far.viewers.length);
++            final long[] joined = new long[far.viewers.length];
++            final long[] fresh = new long[far.viewers.length];
++            boolean anyJoined = false;
++            boolean anyFresh = false;
++            for (int i = 0; i < joined.length; ++i) {
++                final long turn = far.viewers[i] & groupMask[i];
++                joined[i] = turn & far.joined[i];
++                fresh[i] = turn & ~far.joined[i];
++                anyJoined |= joined[i] != 0L;
++                anyFresh |= fresh[i] != 0L;
++            }
++            if (!anyJoined && !anyFresh) {
++                return;
++            }
++            final net.minecraft.world.phys.Vec3 base = this.serverEntity.hexa$positionBase();
++            final long x = Math.round(base.x * 4096.0), y = Math.round(base.y * 4096.0), z = Math.round(base.z * 4096.0);
++            final byte yRot = this.serverEntity.hexa$sentYRot();
++            final byte xRot = this.serverEntity.hexa$sentXRot();
++            final byte head = this.serverEntity.hexa$sentYHeadRot();
++            final boolean ground = this.entity.onGround();
++            if (anyJoined) {
++                final long dx = x - far.x[group], dy = y - far.y[group], dz = z - far.z[group];
++                final boolean moved = dx != 0L || dy != 0L || dz != 0L || ground != far.ground[group];
++                final boolean rotated = yRot != far.yRot[group] || xRot != far.xRot[group];
++                final int id = this.entity.getId();
++                if (dx != (short) dx || dy != (short) dy || dz != (short) dz) {
++                    this.hexa$syncFar(joined);
++                } else {
++                    if (moved && rotated) {
++                        this.hexa$sendFar(new net.minecraft.network.protocol.game.ClientboundMoveEntityPacket.PosRot(id, (short) dx, (short) dy, (short) dz, yRot, xRot, ground), joined);
++                    } else if (moved) {
++                        this.hexa$sendFar(new net.minecraft.network.protocol.game.ClientboundMoveEntityPacket.Pos(id, (short) dx, (short) dy, (short) dz, ground), joined);
++                    } else if (rotated) {
++                        this.hexa$sendFar(new net.minecraft.network.protocol.game.ClientboundMoveEntityPacket.Rot(id, yRot, xRot, ground), joined);
++                    }
++                    if (head != far.head[group]) {
++                        this.hexa$sendFar(new net.minecraft.network.protocol.game.ClientboundRotateHeadPacket(this.entity, head), joined);
++                    }
++                }
++            }
++            if (anyFresh) {
++                this.hexa$syncFar(fresh);
++                for (int i = 0; i < fresh.length; ++i) {
++                    far.joined[i] |= fresh[i];
++                }
++            }
++            far.x[group] = x;
++            far.y[group] = y;
++            far.z[group] = z;
++            far.yRot[group] = yRot;
++            far.xRot[group] = xRot;
++            far.head[group] = head;
++            far.ground[group] = ground;
++        }
++
++        // Splits the viewers into near and far, with two blocks of slack before a near viewer becomes far.
++        private @Nullable HexaFar hexa$classify(@Nullable HexaFar far, final int period, final double distance) {
++            final long[] seen = this.hexa$seenMask();
++            final double[] slotX = ChunkMap.this.hexa$slotX;
++            final double[] slotZ = ChunkMap.this.hexa$slotZ;
++            final double ex = this.entity.getX();
++            final double ez = this.entity.getZ();
++            final double nearSq = distance * distance;
++            final double farSq = (distance + 2.0) * (distance + 2.0);
++            final int words = Math.min(seen.length, slotX.length >>> 6);
++            if (far != null && far.viewers.length < words) {
++                far.viewers = java.util.Arrays.copyOf(far.viewers, words);
++                far.joined = java.util.Arrays.copyOf(far.joined, words);
++            }
++            long[] released = null;
++            for (int word = 0; word < words; ++word) {
++                final long old = far == null ? 0L : far.viewers[word];
++                long now = 0L;
++                if (seen[word] != 0L) {
++                    long beyondNear = 0L;
++                    long beyondFar = 0L;
++                    final int base = word << 6;
++                    for (int i = 0; i < 64; ++i) {
++                        final double dx = slotX[base + i] - ex;
++                        final double dz = slotZ[base + i] - ez;
++                        final double distanceSq = dx * dx + dz * dz;
++                        beyondNear |= (distanceSq > nearSq ? 1L : 0L) << i;
++                        beyondFar |= (distanceSq > farSq ? 1L : 0L) << i;
++                    }
++                    now = seen[word] & (old & beyondNear | beyondFar);
++                }
++                if (now == old) {
++                    continue;
++                }
++                if (far == null) {
++                    far = this.hexa$far = new HexaFar(period);
++                    far.viewers = new long[words];
++                    far.joined = new long[words];
++                }
++                final long back = old & ~now;
++                if (back != 0L) {
++                    if (released == null) {
++                        released = new long[words];
++                    }
++                    released[word] = back;
++                    far.joined[word] &= ~back;
++                }
++                far.viewers[word] = now;
++            }
++            if (released != null) {
++                this.hexa$syncFar(released);
++            }
++            return far;
++        }
++        // Hexa end - Shared broadcast frames
++
+         // Hexa start - Far viewer throttle
+         // Player movement is sent to every viewer on every update: O(players^2) packets in crowds. Viewers farther
+         // than far-distance only get every Nth update (staggered per viewer). A viewer that missed a relative move
+@@ -1902,6 +2229,13 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+ 
+         @Override
+         public void sendToTrackingPlayers(Packet<? super ClientGamePacketListener> packet) {
++            // Hexa start - Shared broadcast frames
++            if (!this.seenBy.isEmpty() && com.minehx.hexa.network.HexaBuffer.canFastBroadcast(packet)
++                && com.minehx.hexa.network.SharedFrames.canRecord(ChunkMap.this.level)) {
++                this.hexa$record(packet);
++                return;
++            }
++            // Hexa end - Shared broadcast frames
+             // Hexa start - Far viewer throttle
+             if (packet instanceof net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket && this.hexa$hasStale) {
+                 this.hexa$hasStale = false; // absolute sync to everyone: nobody is stale anymore
+diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
+index 35db9d42be60c4c6cbcbf14c6be8a35e6a5189bd..a5941bfdee2075de15ec43228445c77ecc3b0147 100644
+--- a/net/minecraft/server/level/ServerEntity.java
++++ b/net/minecraft/server/level/ServerEntity.java
+@@ -63,6 +63,11 @@ public class ServerEntity {
+     public net.minecraft.world.phys.Vec3 hexa$positionBase() { // Hexa - Far viewer throttle
+         return this.positionCodec.base;
+     }
++    // Hexa start - Shared broadcast frames
++    byte hexa$sentYRot() { return this.lastSentYRot; }
++    byte hexa$sentXRot() { return this.lastSentXRot; }
++    byte hexa$sentYHeadRot() { return this.lastSentYHeadRot; }
++    // Hexa end - Shared broadcast frames
+     private byte lastSentYRot;
+     private byte lastSentXRot;
+     private byte lastSentYHeadRot;
+diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+index 0c8586673c0e40cb98b2ebaaf3d3ca297d47408c..a07763870a85c2383fe34cb1ab1e7d12a32fb96b 100644
+--- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+@@ -369,6 +369,19 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+     }
+     // Hexa end - Fast entity broadcast
+ 
++    // Hexa start - Shared broadcast frames
++    public final void hexa$sendShared(final com.minehx.hexa.network.SharedFrames.View view) {
++        if (this.processedDisconnect || this.hexaBuffer != null && this.hexaBuffer.hexa$queueShared(view)) {
++            return;
++        }
++        // Something is queued ahead of it (or the connection isn't ready): send the packets the normal way.
++        final com.minehx.hexa.network.SharedFrames.Batch batch = view.batch();
++        for (int i = batch.next(view.slot(), 0); i < batch.frames(); i = batch.next(view.slot(), i + 1)) {
++            this.send(batch.packet(i), null);
++        }
++    }
++    // Hexa end - Shared broadcast frames
++
+     public void send(Packet<?> packet, @Nullable ChannelFutureListener  sendListener) {
+         if (packet == null || this.processedDisconnect) return;
+ 
+diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
+index 941d7ebb641c360477cf84c799ad7f89a5ccdb4a..3aa6955ca75f922866fdfbc08a9c0ccea0da7ecf 100644
+--- a/net/minecraft/server/players/PlayerList.java
++++ b/net/minecraft/server/players/PlayerList.java
+@@ -976,6 +976,10 @@ public abstract class PlayerList {
+                     final boolean fastSound = com.minehx.hexa.network.HexaBuffer.canFastSoundBroadcast(packet);
+                     final boolean aggregateMetrics = com.minehx.hexa.ConfigManager.aggregateBroadcastMetrics;
+                     final double radiusSq = radius * radius;
++                    // Hexa start - Shared broadcast frames
++                    final net.minecraft.server.level.ChunkMap chunkMap = level.getChunkSource().chunkMap;
++                    final long[] shared = fastSound && com.minehx.hexa.network.SharedFrames.canRecord(level) ? chunkMap.hexa$scratchMask() : null;
++                    // Hexa end - Shared broadcast frames
+                     final ServerPlayer[] raw = nearby.getRawDataUnchecked();
+                     final org.bukkit.entity.Entity exceptBukkit = except == null ? null : except.getBukkitEntity();
+                     int sent = 0;
+@@ -987,6 +991,16 @@ public abstract class PlayerList {
+                         final double d = x - serverPlayer.getX(), d1 = y - serverPlayer.getY(), d2 = z - serverPlayer.getZ();
+                         if (d * d + d1 * d1 + d2 * d2 < radiusSq
+                             && (exceptBukkit == null || serverPlayer.getBukkitEntity().canSee(exceptBukkit))) {
++                            if (shared != null) { // Hexa - Shared broadcast frames
++                                int slot = serverPlayer.hexa$trackerSlot; // reset to -1 when released, so >= 0 is owned
++                                if (slot < 0) {
++                                    slot = net.minecraft.server.level.ChunkMap.hexa$slotOf(serverPlayer);
++                                }
++                                if ((slot >>> 6) < shared.length) {
++                                    shared[slot >>> 6] |= 1L << slot;
++                                    continue;
++                                }
++                            }
+                             if (fastSound) {
+                                 sent += serverPlayer.connection.hexa$broadcastSend(packet, aggregateMetrics);
+                             } else {
+@@ -994,6 +1008,7 @@ public abstract class PlayerList {
+                             }
+                         }
+                     }
++                    if (shared != null) sent += chunkMap.hexa$frames.add(level, packet, shared, shared.length); // Hexa - Shared broadcast frames
+                     if (sent != 0) {
+                         com.minehx.hexa.metrics.Metrics.logicalCounter.addAndGet(sent);
+                     }

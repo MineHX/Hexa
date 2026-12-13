@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 16:54:29 -0600
+Subject: [PATCH] Fast queue nearby sound broadcasts
+
+
+diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
+index a883861c8d5cbdf01c5de1380670630a9ea7c9f2..941d7ebb641c360477cf84c799ad7f89a5ccdb4a 100644
+--- a/net/minecraft/server/players/PlayerList.java
++++ b/net/minecraft/server/players/PlayerList.java
+@@ -973,9 +973,12 @@ public abstract class PlayerList {
+                 final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk tracked = level.moonrise$getNearbyPlayers().getChunk(net.minecraft.util.Mth.floor(x) >> 4, net.minecraft.util.Mth.floor(z) >> 4);
+                 final ca.spottedleaf.moonrise.common.list.ReferenceList<ServerPlayer> nearby = tracked == null ? null : tracked.getPlayers(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.GENERAL_SMALL);
+                 if (nearby != null) {
++                    final boolean fastSound = com.minehx.hexa.network.HexaBuffer.canFastSoundBroadcast(packet);
++                    final boolean aggregateMetrics = com.minehx.hexa.ConfigManager.aggregateBroadcastMetrics;
+                     final double radiusSq = radius * radius;
+                     final ServerPlayer[] raw = nearby.getRawDataUnchecked();
+                     final org.bukkit.entity.Entity exceptBukkit = except == null ? null : except.getBukkitEntity();
++                    int sent = 0;
+                     for (int i = 0, len = nearby.size(); i < len; ++i) {
+                         final ServerPlayer serverPlayer = raw[i];
+                         if (serverPlayer == except) {
+@@ -984,9 +987,16 @@ public abstract class PlayerList {
+                         final double d = x - serverPlayer.getX(), d1 = y - serverPlayer.getY(), d2 = z - serverPlayer.getZ();
+                         if (d * d + d1 * d1 + d2 * d2 < radiusSq
+                             && (exceptBukkit == null || serverPlayer.getBukkitEntity().canSee(exceptBukkit))) {
+-                            serverPlayer.connection.send(packet);
++                            if (fastSound) {
++                                sent += serverPlayer.connection.hexa$broadcastSend(packet, aggregateMetrics);
++                            } else {
++                                serverPlayer.connection.send(packet);
++                            }
+                         }
+                     }
++                    if (sent != 0) {
++                        com.minehx.hexa.metrics.Metrics.logicalCounter.addAndGet(sent);
++                    }
+                 }
+                 return;
+             }

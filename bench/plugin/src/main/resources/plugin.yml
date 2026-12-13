@@ -1,8 +1,8 @@
-name: PulseBench
+name: HexaBench
 version: 1.0
-main: dev.pulsemc.bench.PulseBench
+main: com.minehx.bench.HexaBench
 api-version: '1.21'
 commands:
   bench:
-    permission: pulsebench.admin
+    permission: hexabench.admin
     usage: /bench <label NAME|factions N|clear>

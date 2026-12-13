@@ -1,0 +1,83 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 22:26:54 -0600
+Subject: [PATCH] Find crowd sound listeners by slot
+
+
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index f18c54f86f2cde12f59036caf4e0cbcea4cb0a9a..1b3cf307e3585a32a0a6a062540c5bebd951fde1 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1255,6 +1255,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+     final com.minehx.hexa.network.SharedFrames hexa$farFrames = new com.minehx.hexa.network.SharedFrames();
+     private long[] hexa$scratch = HEXA_NO_BITS;
+     private double[] hexa$slotX = new double[0];
++    private double[] hexa$slotY = new double[0]; // Hexa - Find crowd sound listeners by slot
+     private double[] hexa$slotZ = new double[0];
+ 
+     /** A cleared player slot mask, valid until the next call. */
+@@ -1276,18 +1277,45 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         final ServerPlayer[] owners = HEXA_SLOT_OWNERS;
+         if (this.hexa$slotX.length < owners.length) {
+             this.hexa$slotX = new double[owners.length];
++            this.hexa$slotY = new double[owners.length]; // Hexa - Find crowd sound listeners by slot
+             this.hexa$slotZ = new double[owners.length];
+         }
++        java.util.Arrays.fill(this.hexa$slotX, Double.NaN); // Hexa - Find crowd sound listeners by slot: not in this world
+         for (final ServerPlayer player : this.level.players()) {
+             final int slot = player.hexa$trackerSlot;
+             if (slot >= 0 && slot < this.hexa$slotX.length) {
+                 this.hexa$slotX[slot] = player.getX();
+                 this.hexa$slotZ[slot] = player.getZ();
++                this.hexa$slotY[slot] = player.getY(); // Hexa - Find crowd sound listeners by slot
+             }
+         }
+         return true;
+     }
+ 
++    // Hexa start - Find crowd sound listeners by slot
++    // Sets the bit of every player of this world within the radius, by the positions of the last tracker run: a tick
++    // old at most, which can't be heard at the edge of a sound. Returns false when there are no positions yet.
++    public boolean hexa$maskWithin(final long[] mask, final double x, final double y, final double z, final double radiusSq) {
++        final double[] slotX = this.hexa$slotX;
++        final double[] slotY = this.hexa$slotY;
++        final double[] slotZ = this.hexa$slotZ;
++        if (slotX.length == 0 || (slotX.length >>> 6) > mask.length) {
++            return false;
++        }
++        for (int word = 0, base = 0; base < slotX.length; ++word, base += 64) {
++            long bits = 0L;
++            for (int i = 0; i < 64; ++i) {
++                final double dx = slotX[base + i] - x;
++                final double dy = slotY[base + i] - y;
++                final double dz = slotZ[base + i] - z;
++                bits |= (dx * dx + dy * dy + dz * dz < radiusSq ? 1L : 0L) << i;
++            }
++            mask[word] |= bits;
++        }
++        return true;
++    }
++    // Hexa end - Find crowd sound listeners by slot
++
+     private static volatile long[][] hexaGroups = new long[0][];
+ 
+     // Slots whose number modulo period equals group. Cached for the period last used.
+diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
+index 2ed0673ff0c96b63496aa8cb852477f2058a6cdc..c3ac17d79358d6a00897227c25e0289d6df1910c 100644
+--- a/net/minecraft/server/players/PlayerList.java
++++ b/net/minecraft/server/players/PlayerList.java
+@@ -986,7 +986,13 @@ public abstract class PlayerList {
+                         exceptBukkit = null; // Hexa - Cheap canSee: hidden from nobody
+                     }
+                     int sent = 0;
+-                    for (int i = 0, len = nearby.size(); i < len; ++i) {
++                    // Hexa start - Find crowd sound listeners by slot
++                    final boolean masked = shared != null && exceptBukkit == null && nearby.size() >= 64 && chunkMap.hexa$maskWithin(shared, x, y, z, radiusSq);
++                    if (masked && except instanceof ServerPlayer exceptPlayer && exceptPlayer.hexa$trackerSlot >= 0) {
++                        shared[exceptPlayer.hexa$trackerSlot >>> 6] &= ~(1L << exceptPlayer.hexa$trackerSlot);
++                    }
++                    for (int i = 0, len = masked ? 0 : nearby.size(); i < len; ++i) {
++                    // Hexa end - Find crowd sound listeners by slot
+                         final ServerPlayer serverPlayer = raw[i];
+                         if (serverPlayer == except) {
+                             continue;

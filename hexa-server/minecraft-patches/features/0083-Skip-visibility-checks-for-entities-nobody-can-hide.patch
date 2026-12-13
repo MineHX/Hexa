@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 22:08:03 -0600
+Subject: [PATCH] Skip visibility checks for entities nobody can hide
+
+Nearby sounds checked canSee for every player in range: two lookups per viewer
+per footstep. When no plugin has hidden any entity, one check covers them all.
+
+diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
+index 3aa6955ca75f922866fdfbc08a9c0ccea0da7ecf..2ed0673ff0c96b63496aa8cb852477f2058a6cdc 100644
+--- a/net/minecraft/server/players/PlayerList.java
++++ b/net/minecraft/server/players/PlayerList.java
+@@ -981,7 +981,10 @@ public abstract class PlayerList {
+                     final long[] shared = fastSound && com.minehx.hexa.network.SharedFrames.canRecord(level) ? chunkMap.hexa$scratchMask() : null;
+                     // Hexa end - Shared broadcast frames
+                     final ServerPlayer[] raw = nearby.getRawDataUnchecked();
+-                    final org.bukkit.entity.Entity exceptBukkit = except == null ? null : except.getBukkitEntity();
++                    org.bukkit.entity.Entity exceptBukkit = except == null ? null : except.getBukkitEntity();
++                    if (exceptBukkit != null && org.bukkit.craftbukkit.entity.CraftPlayer.hexa$visibleToAll(exceptBukkit)) {
++                        exceptBukkit = null; // Hexa - Cheap canSee: hidden from nobody
++                    }
+                     int sent = 0;
+                     for (int i = 0, len = nearby.size(); i < len; ++i) {
+                         final ServerPlayer serverPlayer = raw[i];

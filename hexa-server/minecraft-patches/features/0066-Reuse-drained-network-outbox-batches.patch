@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 16:40:57 -0600
+Subject: [PATCH] Reuse drained network outbox batches
+
+
+diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
+index b9ea6c8c76e6c3d78571c41368a1a6bfcd4b4001..dfd9a9a28c1886ba39167dac4905587527db0f98 100644
+--- a/net/minecraft/network/Connection.java
++++ b/net/minecraft/network/Connection.java
+@@ -462,6 +462,11 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+     // Entries are a Packet (no listener: the common case, no wrapper allocation) or a HexaQueued.
+     private java.util.ArrayList<Object> hexa$outbox = new java.util.ArrayList<>();
+ 
++    // Hexa - Reuse drained outbox batches once the event loop is finished with them.
++    private static final int HEXA_MAX_REUSABLE_BATCH = 4096;
++    private final java.util.concurrent.atomic.AtomicReference<java.util.ArrayList<Object>> hexa$spareOutbox =
++        new java.util.concurrent.atomic.AtomicReference<>();
++
+     public boolean hexa$hasOutbox() {
+         return !this.hexa$outbox.isEmpty();
+     }
+@@ -488,18 +493,29 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+             }
+             return;
+         }
+-        this.hexa$outbox = new java.util.ArrayList<>(Math.max(16, batch.size() + (batch.size() >> 1)));
++        final boolean reuse = com.minehx.hexa.ConfigManager.reuseOutboxBatches;
++        final java.util.ArrayList<Object> spare = reuse ? this.hexa$spareOutbox.getAndSet(null) : null;
++        final int capacity = Math.max(16, batch.size() + (batch.size() >> 1));
++        this.hexa$outbox = spare != null ? spare
++            : new java.util.ArrayList<>(reuse ? Math.min(HEXA_MAX_REUSABLE_BATCH, capacity) : capacity);
+         this.channel.eventLoop().execute(() -> {
+-            for (int i = 0, len = batch.size(); i < len; ++i) {
+-                final Object queued = batch.get(i);
+-                if (queued instanceof HexaQueued withListener) {
+-                    this.doSendPacket(withListener.packet(), withListener.listener(), false);
+-                } else {
+-                    this.doSendPacket((Packet<?>) queued, null, false);
++            try {
++                for (int i = 0, len = batch.size(); i < len; ++i) {
++                    final Object queued = batch.get(i);
++                    if (queued instanceof HexaQueued withListener) {
++                        this.doSendPacket(withListener.packet(), withListener.listener(), false);
++                    } else {
++                        this.doSendPacket((Packet<?>) queued, null, false);
++                    }
++                }
++                if (flush) {
++                    this.channel.flush();
++                }
++            } finally {
++                if (reuse && batch.size() <= HEXA_MAX_REUSABLE_BATCH) {
++                    batch.clear();
++                    this.hexa$spareOutbox.set(batch);
+                 }
+-            }
+-            if (flush) {
+-                this.channel.flush();
+             }
+         });
+     }

@@ -1,0 +1,133 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 17:05:57 -0600
+Subject: [PATCH] Run established player ticks on their world workers
+
+
+diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
+index dfd9a9a28c1886ba39167dac4905587527db0f98..2564fd3510a8a957070e1c53db31579cd1422894 100644
+--- a/net/minecraft/network/Connection.java
++++ b/net/minecraft/network/Connection.java
+@@ -94,6 +94,11 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+     private static boolean enableExplicitFlush = Boolean.getBoolean("paper.explicit-flush"); // Paper - Disable explicit network manager flushing
+     // Paper end
+     // Paper start - add utility methods
++    public boolean hexa$canTickPlayerOnWorldThread(final PacketListener listener) {
++        return !this.isPending && !this.isMemoryConnection() && this.isConnected()
++            && this.packetListener == listener && this.pendingActions.isEmpty();
++    }
++
+     public final net.minecraft.server.level.ServerPlayer getPlayer() {
+         if (this.packetListener instanceof net.minecraft.server.network.ServerGamePacketListenerImpl impl) {
+             return impl.player;
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index 3eeabfc9ed315a63c50db8b0628b15a564680aa2..83601123bce1069d0ca370d56d6c9416b36ec679 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -1908,6 +1908,17 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+         this.isIteratingOverLevels = false; // Paper - Throw exception on world create while being ticked
+ 
+         profilerFiller.popPush("connection");
++        if (com.minehx.hexa.ConfigManager.parallelWorldTicking && com.minehx.hexa.ConfigManager.parallelWorldPlayerTicks
++            && this.levels.size() > 1 && !this.isPaused()) {
++            this.isIteratingOverLevels = true;
++            try {
++                com.minehx.hexa.ParallelWorlds.tickPlayers(new java.util.ArrayList<>(this.levels.values()));
++            } catch (Throwable error) {
++                throw new ReportedException(CrashReport.forThrowable(error, "Exception ticking players on world threads"));
++            } finally {
++                this.isIteratingOverLevels = false;
++            }
++        }
+         this.tickConnection();
+         profilerFiller.popPush("players");
+         this.playerList.tick();
+diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+index 44a3bdbdc47e3a59199f5451c22195390b1b7e2a..0c8586673c0e40cb98b2ebaaf3d3ca297d47408c 100644
+--- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+@@ -409,6 +409,11 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+     }
+ 
+     public void disconnect(DisconnectionDetails disconnectionDetails) {
++        if (com.minehx.hexa.ParallelWorlds.inParallelPlayerPhase()
++            && ca.spottedleaf.moonrise.common.util.TickThread.isTickThread() && !this.server.isSameThread()) {
++            com.minehx.hexa.ParallelWorlds.defer(() -> this.disconnect(disconnectionDetails));
++            return;
++        }
+         // CraftBukkit start - fire PlayerKickEvent
+         if (this.processedDisconnect) {
+             return;
+diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+index 0642201364dadf107a623683b3b215be2996a243..a8677b54a7c1a41fafec8a40494f8e9aedf24da1 100644
+--- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+@@ -361,13 +361,37 @@ public class ServerGamePacketListenerImpl
+         );
+     // Purpur end - AFK API
+     
+-    @Override
+-    public void tick() {
+-        if (this.isDisconnected()) return; // Paper
++    private int hexa$worldBodyTick = Integer.MIN_VALUE;
++    private @Nullable RuntimeException hexa$worldBodyFailure;
++
++    private void hexa$ackBlockChanges() {
+         if (this.ackBlockChangesUpTo > -1) {
+             this.send(new ClientboundBlockChangedAckPacket(this.ackBlockChangesUpTo));
+             this.ackBlockChangesUpTo = -1;
+         }
++    }
++
++    public final void hexa$tickPlayerOnWorldThread() {
++        if (this.isDisconnected() || this.waitingForSwitchToConfig || this.waitingForRespawn
++            || !this.connection.hexa$canTickPlayerOnWorldThread(this)) {
++            return;
++        }
++
++        this.hexa$worldBodyTick = MinecraftServer.currentTick;
++        this.hexa$worldBodyFailure = null;
++        try {
++            this.hexa$ackBlockChanges();
++            this.hexa$tickPlayerBody();
++        } catch (RuntimeException failure) {
++            // Connection.tick still handles failures on the main thread.
++            this.hexa$worldBodyFailure = failure;
++        }
++    }
++
++    @Override
++    public void tick() {
++        if (this.isDisconnected()) return; // Paper
++        this.hexa$ackBlockChanges();
+ 
+         if (this.server.isPaused() || !this.tickPlayer()) {
+             this.keepConnectionAlive();
+@@ -396,13 +420,26 @@ public class ServerGamePacketListenerImpl
+         // Hexa end - connect HexaBuffer
+     }
+ 
+-    private boolean tickPlayer() {
++    private void hexa$tickPlayerBody() {
+         this.resetPosition();
+         this.player.xo = this.player.getX();
+         this.player.yo = this.player.getY();
+         this.player.zo = this.player.getZ();
+         this.player.doTick();
+         this.player.absSnapTo(this.firstGoodX, this.firstGoodY, this.firstGoodZ, this.player.getYRot(), this.player.getXRot());
++    }
++
++    private boolean tickPlayer() {
++        if (this.hexa$worldBodyTick == MinecraftServer.currentTick) {
++            this.hexa$worldBodyTick = Integer.MIN_VALUE;
++            if (this.hexa$worldBodyFailure != null) {
++                final RuntimeException failure = this.hexa$worldBodyFailure;
++                this.hexa$worldBodyFailure = null;
++                throw failure;
++            }
++        } else {
++            this.hexa$tickPlayerBody();
++        }
+         this.tickCount++;
+         this.knownMovePacketCount = this.receivedMovePacketCount;
+         if (this.clientIsFloating && !this.player.isSleeping() && !this.player.isPassenger() && !this.player.isDeadOrDying()) {

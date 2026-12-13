@@ -1,0 +1,98 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sat, 12 Dec 2026 08:01:22 -0600
+Subject: [PATCH] Recount mobs for new arrivals
+
+The number of mobs around each player is only counted every spawn-state-interval ticks. A player who just joined, changed
+worlds or teleported had none until the next count, so the chunks around them could fill up to the mob cap once more: with
+60 bots joining again and again, 40 squids lived next to a cap of 5. Those players now trigger a count. Mobs that wait in the
+spawn queue are counted as well.
+
+diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
+index fbe92ff1559b4333f0b11c252b6c18c48caaeb24..fa5e8636e56667f16917975707b03c5585c7a34f 100644
+--- a/net/minecraft/server/level/ServerChunkCache.java
++++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -611,6 +611,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+             || mob instanceof net.minecraft.world.entity.animal.feline.Ocelot) { // has its own spawn reason
+             return false;
+         }
++        if (mob.spawnReason == null) mob.spawnReason = org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.NATURAL; // Hexa - Recount mobs for new arrivals: only those are counted
+         this.hexa$spawnQueue.add(mob);
+         return true;
+     }
+@@ -627,6 +628,25 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+     }
+     // Hexa end - Queue spawned mobs
+ 
++    // Hexa start - Recount mobs for new arrivals
++    // The number of mobs around each player is reused between counts. Somebody who just joined, changed worlds or
++    // teleported has none yet or those of another place, and every chunk around them alone would fill up to the cap again.
++    private boolean hexa$hasArrivals() {
++        if (this.level.paperConfig().entities.spawning.perPlayerMobSpawns) {
++            for (final ServerPlayer player : this.level.players()) {
++                if (!player.hexa$hasMobCounts()) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++
++    private Iterable<Entity> hexa$mobsToCount() {
++        return this.hexa$spawnQueue.isEmpty() ? this.level.getAllEntities() : com.google.common.collect.Iterables.concat(this.level.getAllEntities(), this.hexa$spawnQueue);
++    }
++    // Hexa end - Recount mobs for new arrivals
++
+     private void tickChunks(ProfilerFiller profiler, long timeInhabited) {
+         this.hexa$addQueuedSpawn(); // Hexa - Queue spawned mobs
+         this.chunkMap.hexa$prepareThunder(); // Hexa - One lightning roll per tick
+@@ -651,13 +671,17 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+         // largest fixed cost of spawning. Spawns made in between are still added to the reused state and to the
+         // per-player backoff counts, so reuse can only make spawning slightly more conservative, never exceed caps.
+         final int hexaStateInterval = com.minehx.hexa.ConfigManager.spawnStateInterval;
+-        if (hexaStateInterval > 1 && this.lastSpawnState != null && com.minehx.hexa.Turns.spawnStateClock(this.level.getGameTime()) % hexaStateInterval != 0) {
++        if (hexaStateInterval > 1 && this.lastSpawnState != null && com.minehx.hexa.Turns.spawnStateClock(this.level.getGameTime()) % hexaStateInterval != 0 && !this.hexa$hasArrivals()) { // Hexa - Recount mobs for new arrivals
+             spawnState = this.lastSpawnState;
+         } else
+         // Hexa end - Reuse natural spawn state
+         if ((this.spawnFriendlies || this.spawnEnemies) && this.level.paperConfig().entities.spawning.perPlayerMobSpawns) { // don't count mobs when animals and monsters are disabled
+             // re-set mob counts
+             for (ServerPlayer player : this.level.players) {
++                // Hexa start - Recount mobs for new arrivals
++                player.hexa$countedLevel = this.level;
++                player.hexa$countedChunk = player.chunkPosition();
++                // Hexa end - Recount mobs for new arrivals
+                 // Paper start - per player mob spawning backoff
+                 for (int ii = 0; ii < ServerPlayer.MOBCATEGORY_TOTAL_ENUMS; ii++) {
+                     player.mobCounts[ii] = 0;
+@@ -670,9 +694,9 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+                 }
+                 // Paper end - per player mob spawning backoff
+             }
+-            spawnState = NaturalSpawner.createState(naturalSpawnChunkCount, this.level.getAllEntities(), this::getFullChunk, null, true);
++            spawnState = NaturalSpawner.createState(naturalSpawnChunkCount, this.hexa$mobsToCount(), this::getFullChunk, null, true);
+         } else {
+-            spawnState = NaturalSpawner.createState(naturalSpawnChunkCount, this.level.getAllEntities(), this::getFullChunk, !this.level.paperConfig().entities.spawning.perPlayerMobSpawns ? new LocalMobCapCalculator(this.chunkMap) : null, false);
++            spawnState = NaturalSpawner.createState(naturalSpawnChunkCount, this.hexa$mobsToCount(), this::getFullChunk, !this.level.paperConfig().entities.spawning.perPlayerMobSpawns ? new LocalMobCapCalculator(this.chunkMap) : null, false);
+         }
+         // Paper end - Optional per player mob spawns
+         this.lastSpawnState = spawnState;
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index f33613b0418447faab1ae5ec12ede80229b3f6b6..faf19118aba18a458167e6e4a397fef0d6c97a7d 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -414,6 +414,14 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+     public final int[] mobCounts = new int[MOBCATEGORY_TOTAL_ENUMS];
+     // Paper end - Optional per player mob spawns
+     public final int[] mobBackoffCounts = new int[MOBCATEGORY_TOTAL_ENUMS]; // Paper - per player mob count backoff
++    // Hexa start - Recount mobs for new arrivals: where mobCounts was made
++    @Nullable ServerLevel hexa$countedLevel;
++    ChunkPos hexa$countedChunk = ChunkPos.ZERO;
++
++    boolean hexa$hasMobCounts() {
++        return this.hexa$countedLevel == this.level() && this.hexa$countedChunk.getChessboardDistance(this.chunkPosition()) <= 4;
++    }
++    // Hexa end - Recount mobs for new arrivals
+     // CraftBukkit start
+     public @Nullable String lastKnownName; // Better rename detection
+     public String displayName;

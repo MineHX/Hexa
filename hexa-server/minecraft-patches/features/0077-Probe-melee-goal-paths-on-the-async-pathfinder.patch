@@ -1,0 +1,174 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 17:22:56 -0600
+Subject: [PATCH] Probe melee goal paths on the async pathfinder
+
+
+diff --git a/net/minecraft/world/entity/ai/goal/MeleeAttackGoal.java b/net/minecraft/world/entity/ai/goal/MeleeAttackGoal.java
+index 41b7256c0519a3345b3dec033e5cc24efdfd7cbc..12bed4596ee79bcd7b83779437efc0407ef974f1 100644
+--- a/net/minecraft/world/entity/ai/goal/MeleeAttackGoal.java
++++ b/net/minecraft/world/entity/ai/goal/MeleeAttackGoal.java
+@@ -1,12 +1,20 @@
+ package net.minecraft.world.entity.ai.goal;
+ 
+ import java.util.EnumSet;
++import java.util.concurrent.CancellationException;
++import java.util.concurrent.CompletableFuture;
++import java.util.concurrent.CompletionException;
++import net.minecraft.core.BlockPos;
++import net.minecraft.resources.ResourceKey;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.entity.EntitySelector;
+ import net.minecraft.world.entity.LivingEntity;
+ import net.minecraft.world.entity.PathfinderMob;
++import net.minecraft.world.entity.ai.navigation.PathNavigation;
+ import net.minecraft.world.entity.player.Player;
++import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.pathfinder.Path;
++import org.jspecify.annotations.Nullable;
+ 
+ public class MeleeAttackGoal extends Goal {
+     protected final PathfinderMob mob;
+@@ -21,6 +29,11 @@ public class MeleeAttackGoal extends Goal {
+     private final int attackInterval = 20;
+     private long lastCanUseCheck;
+     private static final long COOLDOWN_BETWEEN_CAN_USE_CHECKS = 20L;
++    private static final long HEXA_MAX_PATH_PROBE_AGE = 60L;
++    private @Nullable PendingMeleePath hexa$pendingPath;
++
++    private record PendingMeleePath(CompletableFuture<Path> future, int targetId, BlockPos targetBlock,
++                                    PathNavigation navigation, ResourceKey<Level> dimension) {}
+ 
+     public MeleeAttackGoal(PathfinderMob mob, double speedModifier, boolean followingTargetEvenIfNotSeen) {
+         this.mob = mob;
+@@ -31,21 +44,64 @@ public class MeleeAttackGoal extends Goal {
+ 
+     @Override
+     public boolean canUse() {
+-        long gameTime = this.mob.level().getGameTime();
+-        if (gameTime - this.lastCanUseCheck < 20L) {
++        final long gameTime = this.mob.level().getGameTime();
++        final PendingMeleePath pending = this.hexa$pendingPath;
++        if (pending == null && gameTime - this.lastCanUseCheck < COOLDOWN_BETWEEN_CAN_USE_CHECKS) {
+             return false;
+-        } else {
+-            this.lastCanUseCheck = gameTime;
+-            LivingEntity target = this.mob.getTarget();
+-            if (target == null) {
+-                return false;
+-            } else if (!target.isAlive()) {
++        }
++        final LivingEntity target = this.mob.getTarget();
++        final PathNavigation navigation = this.mob.getNavigation();
++        final boolean asyncProbe = com.minehx.hexa.ConfigManager.asyncPathfinding
++            && com.minehx.hexa.ConfigManager.asyncMeleePathProbes
++            && com.destroystokyo.paper.event.entity.EntityPathfindEvent.getHandlerList().getRegisteredListeners().length == 0;
++        if (pending != null) {
++            if (!asyncProbe || target == null || target.getId() != pending.targetId() || !target.isAlive()
++                || target.level() != this.mob.level() || !this.mob.level().dimension().equals(pending.dimension())
++                || navigation != pending.navigation() || pending.targetBlock().distSqr(target.blockPosition()) > 4.0
++                || gameTime - this.lastCanUseCheck >= HEXA_MAX_PATH_PROBE_AGE) {
++                this.hexa$pendingPath = null;
++            } else if (!pending.future().isDone()) {
+                 return false;
+             } else {
+-                this.path = this.mob.getNavigation().createPath(target, 0);
+-                return this.path != null || this.mob.isWithinMeleeAttackRange(target);
++                this.hexa$pendingPath = null;
++                return this.hexa$finishPathProbe(navigation, target, pending.future());
++            }
++        }
++        if (gameTime - this.lastCanUseCheck < COOLDOWN_BETWEEN_CAN_USE_CHECKS) {
++            return false;
++        }
++        this.lastCanUseCheck = gameTime;
++        if (target == null || !target.isAlive()) {
++            return false;
++        }
++
++        if (asyncProbe && target.level() == this.mob.level() && !this.mob.isWithinMeleeAttackRange(target)) {
++            final CompletableFuture<Path> future = navigation.hexa$requestMeleeGoalPath(target);
++            if (future == null) {
++                return false; // Another search for this mob already owns the off-thread finder.
++            }
++            if (future.isDone()) {
++                return this.hexa$finishPathProbe(navigation, target, future);
+             }
++            this.hexa$pendingPath = new PendingMeleePath(future, target.getId(), target.blockPosition(),
++                navigation, this.mob.level().dimension());
++            return false;
++        }
++
++        this.path = navigation.createPath(target, 0);
++        return this.path != null || this.mob.isWithinMeleeAttackRange(target);
++    }
++
++    private boolean hexa$finishPathProbe(final PathNavigation navigation, final LivingEntity target, final CompletableFuture<Path> future) {
++        try {
++            this.path = future.join();
++        } catch (CompletionException | CancellationException ignored) {
++            this.path = null;
++        }
++        if (this.path != null) {
++            navigation.hexa$acceptMeleeGoalPath(this.path);
+         }
++        return this.path != null || this.mob.isWithinMeleeAttackRange(target);
+     }
+ 
+     @Override
+diff --git a/net/minecraft/world/entity/ai/navigation/PathNavigation.java b/net/minecraft/world/entity/ai/navigation/PathNavigation.java
+index ecb9de0ba5474735889241229687cb7d0ec6317d..e85d756507ba4454c3e8928e18e4ddce7c5d5d2a 100644
+--- a/net/minecraft/world/entity/ai/navigation/PathNavigation.java
++++ b/net/minecraft/world/entity/ai/navigation/PathNavigation.java
+@@ -101,6 +101,8 @@ public abstract class PathNavigation {
+     // Hexa start - Async pathfinding
+     public static final Path HEXA_PENDING = new Path(java.util.List.of(), BlockPos.ZERO, false);
+     private boolean hexa$asyncRequest;
++    private boolean hexa$goalPathRequest;
++    private java.util.concurrent.@Nullable CompletableFuture<Path> hexa$goalPathFuture;
+     private @Nullable HexaPending hexa$pending;
+     private @Nullable PathFinder hexa$asyncFinder;
+ 
+@@ -120,6 +122,29 @@ public abstract class PathNavigation {
+ 
+     private java.util.concurrent.@Nullable CompletableFuture<Path> hexa$running;
+ 
++    public final java.util.concurrent.@Nullable CompletableFuture<Path> hexa$requestMeleeGoalPath(final Entity target) {
++        if (this.hexa$pending != null || this.hexa$running != null && !this.hexa$running.isDone()) {
++            return null;
++        }
++        this.hexa$goalPathRequest = true;
++        try {
++            final Path path = this.hexa$async(() -> this.createPath(target, 0));
++            return path == HEXA_PENDING ? this.hexa$goalPathFuture : java.util.concurrent.CompletableFuture.completedFuture(path);
++        } finally {
++            this.hexa$goalPathRequest = false;
++            this.hexa$goalPathFuture = null;
++        }
++    }
++
++    public final void hexa$acceptMeleeGoalPath(final Path path) {
++        if (path.getTarget() != null) {
++            this.targetPos = path.getTarget();
++            this.reachRange = 0;
++            this.resetStuckTimeout();
++        }
++    }
++
++
+     // The worker's own finder and evaluator, or null if they are busy or the navigation can't make its own.
+     private @Nullable PathFinder hexa$finder() {
+         if (this.hexa$running != null && !this.hexa$running.isDone()) {
+@@ -285,7 +310,11 @@ public abstract class PathNavigation {
+                 final java.util.concurrent.CompletableFuture<Path> future = com.minehx.hexa.AsyncPaths.submit(
+                     () -> finder.findPath(pathNavigationRegion, jobMob, jobTargets, jobRange, reachRange, jobMultiplier));
+                 this.hexa$running = future;
+-                this.hexa$pending = new HexaPending(future, reachRange);
++                if (this.hexa$goalPathRequest) {
++                    this.hexa$goalPathFuture = future;
++                } else {
++                    this.hexa$pending = new HexaPending(future, reachRange);
++                }
+                 profilerFiller.pop();
+                 return HEXA_PENDING;
+             }

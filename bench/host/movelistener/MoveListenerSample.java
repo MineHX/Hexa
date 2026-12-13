@@ -1,4 +1,4 @@
-package dev.pulsemc.bench;
+package com.minehx.bench;
 
 import java.util.*;
 import org.bukkit.Location;

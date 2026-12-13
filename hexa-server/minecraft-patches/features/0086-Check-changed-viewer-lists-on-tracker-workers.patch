@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 22:26:53 -0600
+Subject: [PATCH] Check changed viewer lists on tracker workers
+
+
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index cb7e6afb48ca88a182d771981144ef748e78eaae..f18c54f86f2cde12f59036caf4e0cbcea4cb0a9a 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -2036,13 +2036,32 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                 return true;
+             }
+             final ca.spottedleaf.moonrise.common.list.ReferenceList<ServerPlayer> players = chunk.getPlayers(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.VIEW_DISTANCE);
+-            if (players == null || this.lastChunkUpdate != chunk.getUpdateCount() || this.lastTrackedChunk != chunk) {
++            if (players == null) {
+                 return true;
+             }
++            // Hexa start - Check changed viewer lists on tracker workers
++            // In a crowd somebody crosses a chunk border nearly every tick, which changes the viewer list of every
++            // chunk around. Almost no pair changes with it, so find that out here instead of on the main thread.
++            final long updateCount = chunk.getUpdateCount();
++            final boolean listChanged = this.lastChunkUpdate != updateCount || this.lastTrackedChunk != chunk;
++            if (listChanged) {
++                if (!com.minehx.hexa.ConfigManager.parallelListCheck || this.lastChunkUpdate == -1L || this.hexa$canUseLocalViewerList()) {
++                    return true;
++                }
++                final int changeInterval = com.minehx.hexa.ConfigManager.trackerChangeInterval;
++                if (changeInterval > 1 && this.lastTrackedChunk == chunk) {
++                    final double cdx = this.entity.getX() - this.hexa$lastFullX;
++                    final double cdz = this.entity.getZ() - this.hexa$lastFullZ;
++                    if (cdx * cdx + cdz * cdz < 4.0 && (net.minecraft.server.MinecraftServer.currentTick + this.entity.getId()) % changeInterval != 0) {
++                        return false; // deferred: moonrise$tick would return early as well
++                    }
++                }
++            }
++            // Hexa end - Check changed viewer lists on tracker workers
+             final int hexaInterval = com.minehx.hexa.ConfigManager.trackerUpdateInterval;
+             final double mdx = this.entity.getX() - this.hexa$lastFullX;
+             final double mdz = this.entity.getZ() - this.hexa$lastFullZ;
+-            if (hexaInterval > 1 && mdx * mdx + mdz * mdz < 4.0 && (net.minecraft.server.MinecraftServer.currentTick + this.entity.getId()) % hexaInterval != 0) {
++            if (!listChanged && hexaInterval > 1 && mdx * mdx + mdz * mdz < 4.0 && (net.minecraft.server.MinecraftServer.currentTick + this.entity.getId()) % hexaInterval != 0) {
+                 return false; // throttled: moonrise$tick would return early as well
+             }
+             final ServerPlayer[] playersRaw = players.getRawDataUnchecked();
+@@ -2050,11 +2069,24 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             this.hexa$seenMask();
+             this.hexa$seenExact = true;
+             try {
++            int seenInList = 0;
+             for (int i = 0, len = players.size(); i < len; ++i) {
+                 if (this.hexa$pairChanges(playersRaw[i])) {
+                     return true;
+                 }
++                if (listChanged && this.hexa$isSeen(playersRaw[i])) {
++                    ++seenInList;
++                }
++            }
++            // Hexa start - Check changed viewer lists on tracker workers
++            if (listChanged) {
++                if (seenInList != this.seenBy.size()) {
++                    return true; // a tracked viewer left the list
++                }
++                this.lastChunkUpdate = updateCount;
++                this.lastTrackedChunk = chunk;
+             }
++            // Hexa end - Check changed viewer lists on tracker workers
+             } finally {
+                 this.hexa$seenExact = false;
+             }

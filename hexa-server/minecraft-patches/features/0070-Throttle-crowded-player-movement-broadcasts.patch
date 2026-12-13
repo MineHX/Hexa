@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 16:57:10 -0600
+Subject: [PATCH] Throttle crowded player movement broadcasts
+
+
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index eeee58616d3bd51c6e6754bc79e5ff2a1b138860..f5f56cabeb60bfbed25ddb54da8159c160019d0e 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1570,14 +1570,19 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         }
+ 
+         private boolean hexa$throttleable(final Packet<?> packet) {
+-            return com.minehx.hexa.ConfigManager.farTrackInterval > 1 && this.entity instanceof ServerPlayer
+-                && !this.entity.isPassenger() && !this.entity.isVehicle()
++            return (com.minehx.hexa.ConfigManager.farTrackInterval > 1 || this.hexa$crowdThrottled())
++                && this.entity instanceof ServerPlayer && !this.entity.isPassenger() && !this.entity.isVehicle()
+                 && (packet instanceof net.minecraft.network.protocol.game.ClientboundMoveEntityPacket.Pos
+                     || packet instanceof net.minecraft.network.protocol.game.ClientboundMoveEntityPacket.PosRot
+                     || packet instanceof net.minecraft.network.protocol.game.ClientboundMoveEntityPacket.Rot
+                     || packet instanceof net.minecraft.network.protocol.game.ClientboundRotateHeadPacket);
+         }
+ 
++        private boolean hexa$crowdThrottled() {
++            return com.minehx.hexa.ConfigManager.crowdTrackInterval > 1
++                && this.seenBy.size() >= com.minehx.hexa.ConfigManager.crowdTrackViewers;
++        }
++
+         private static int hexa$send(final ServerPlayerConnection connection, final Packet<? super ClientGamePacketListener> packet,
+                                       final boolean fast, final boolean aggregateMetrics) {
+             if (fast && connection instanceof net.minecraft.server.network.ServerCommonPacketListenerImpl listener) {
+@@ -1594,8 +1599,12 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                 ++this.hexa$seq;
+             }
+             final boolean isPos = packet instanceof net.minecraft.network.protocol.game.ClientboundMoveEntityPacket move && move.hasPosition();
+-            final int interval = com.minehx.hexa.ConfigManager.farTrackInterval;
++            final int farInterval = com.minehx.hexa.ConfigManager.farTrackInterval;
+             final double farSq = (double) com.minehx.hexa.ConfigManager.farTrackDistance * com.minehx.hexa.ConfigManager.farTrackDistance;
++            final int crowdInterval = this.hexa$crowdThrottled() ? com.minehx.hexa.ConfigManager.crowdTrackInterval : 1;
++            final double crowdSq = crowdInterval > 1
++                ? (double) com.minehx.hexa.ConfigManager.crowdTrackDistance * com.minehx.hexa.ConfigManager.crowdTrackDistance
++                : Double.POSITIVE_INFINITY;
+             final double ex = this.entity.getX();
+             final double ez = this.entity.getZ();
+             final boolean fast = com.minehx.hexa.network.HexaBuffer.canFastBroadcast(packet);
+@@ -1614,7 +1623,12 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                 }
+                 final double dx = viewer.getX() - ex;
+                 final double dz = viewer.getZ() - ez;
+-                if (dx * dx + dz * dz > farSq && (this.hexa$seq + slot) % interval != 0) {
++                final double distanceSq = dx * dx + dz * dz;
++                int interval = distanceSq > farSq ? farInterval : 1;
++                if (distanceSq > crowdSq) {
++                    interval = Math.max(interval, crowdInterval);
++                }
++                if (interval > 1 && (this.hexa$seq + slot) % interval != 0) {
+                     this.hexa$setStale(slot);
+                     continue;
+                 }

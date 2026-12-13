@@ -1,4 +1,4 @@
-name: Pulse Pipeline
+name: Hexa Pipeline
 
 on:
   push:
@@ -20,7 +20,7 @@ jobs:
   build-and-deploy:
     if: >
       github.event_name == 'workflow_dispatch' ||
-      contains(github.event.head_commit.message, '[pulse:devbuild')
+      contains(github.event.head_commit.message, '[hexa:devbuild')
 
     runs-on: ubuntu-latest
     permissions:
@@ -46,8 +46,8 @@ jobs:
 
           else
             MSG="${{ github.event.head_commit.message }}"
-            if [[ "$MSG" == *"[pulse:devbuild:"* ]]; then
-               CUSTOM=$(echo "$MSG" | sed -n 's/.*\[pulse:devbuild:\([^]]*\)\].*/\1/p')
+            if [[ "$MSG" == *"[hexa:devbuild:"* ]]; then
+               CUSTOM=$(echo "$MSG" | sed -n 's/.*\[hexa:devbuild:\([^]]*\)\].*/\1/p')
                if [ ! -z "$CUSTOM" ]; then VERSION="$CUSTOM"; fi
             fi
           
@@ -71,8 +71,8 @@ jobs:
 
       - name: Configure Git Identity
         run: |
-          git config --global user.email "builder@pulsemc.dev"
-          git config --global user.name "PulseMC Builder"
+          git config --global user.email "builder@minehx.com"
+          git config --global user.name "MineHX Builder"
 
       - name: Make gradlew executable
         run: chmod +x ./gradlew
@@ -90,7 +90,7 @@ jobs:
         env:
           REPO_USERNAME: github-actions
           REPO_PASSWORD: ${{ secrets.MAVEN_TOKEN }}
-        run: ./gradlew :pulse-api:publish
+        run: ./gradlew :hexa-api:publish
 
       - name: Prepare Artifact
         id: prepare_file
@@ -102,9 +102,9 @@ jobs:
           fi
           
           if [ "${{ steps.meta.outputs.mode }}" == "release" ]; then
-             FILENAME="Pulse-${{ steps.meta.outputs.version }}-b${{ github.run_number }}.jar"
+             FILENAME="Hexa-${{ steps.meta.outputs.version }}-b${{ github.run_number }}.jar"
           else
-             FILENAME="PulseDev-${{ steps.meta.outputs.version }}-b${{ github.run_number }}.jar"
+             FILENAME="HexaDev-${{ steps.meta.outputs.version }}-b${{ github.run_number }}.jar"
           fi
           
           NEW_PATH="release/$FILENAME"
@@ -117,8 +117,8 @@ jobs:
       - name: Upload DevBuild
         if: steps.meta.outputs.mode == 'devbuild'
         env:
-          API_URL: "https://api.pulsemc.dev/devbuild"
-          API_TOKEN: ${{ secrets.PULSE_API_TOKEN }}
+          API_URL: "https://api.minehx.com/devbuild"
+          API_TOKEN: ${{ secrets.HEXA_API_TOKEN }}
           FILE_PATH: ${{ steps.prepare_file.outputs.file_path }}
         run: |
           curl -v -X POST "$API_URL" \
@@ -128,20 +128,20 @@ jobs:
             -F "commit_hash=${{ github.sha }}" \
             -F "author=${{ github.actor }}" \
             -F "commit_message=$MANUAL_CHANGELOG" \
-            -F "platform=Pulse" \
+            -F "platform=Hexa" \
             -F "file=@$FILE_PATH"
 
       - name: Upload Release
         if: steps.meta.outputs.mode == 'release'
         env:
-          API_URL: "https://api.pulsemc.dev/release"
-          API_TOKEN: ${{ secrets.PULSE_API_TOKEN }}
+          API_URL: "https://api.minehx.com/release"
+          API_TOKEN: ${{ secrets.HEXA_API_TOKEN }}
           FILE_PATH: ${{ steps.prepare_file.outputs.file_path }}
         run: |
           curl -v -X POST "$API_URL" \
             -H "Authorization: Bearer $API_TOKEN" \
             -F "version=${{ steps.meta.outputs.version }}" \
             -F "build_id=${{ github.run_number }}" \
-            -F "platform=Pulse" \
+            -F "platform=Hexa" \
             -F "changelog=$MANUAL_CHANGELOG" \
             -F "file=@$FILE_PATH"

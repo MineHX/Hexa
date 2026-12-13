@@ -1,0 +1,190 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sat, 12 Dec 2026 06:00:03 -0600
+Subject: [PATCH] Spread heavy turns
+
+With group turns, everybody took their rare but heavy turns in the same tick: one tick in 40 held every player's full
+tick, the minecarts and the despawn checks of sleeping mobs and took ten times as long as the others, and another one
+held the random ticks of all chunks.
+
+These turns are now split into small groups on ticks on which nothing else is due: full player ticks in eight groups,
+minecarts in twenty, sleeping mobs in ten, random ticks in groups of 64 chunks, and mobs are recounted on a tick of their
+own. Chunks that back off from spawning together no longer come due together either. Spawning turns follow the server's
+tick number instead of the game time, so that they stay off the ticks of the tracker and the chunk loader.
+
+Config: performance.group-turns, performance.rest-ticks
+
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index 61e38ffae2b568d17c1fd5812bdc962bf9d15e44..4508d51e4f27d52ffa84c59b386c7eda17db0e77 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -778,7 +778,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+     boolean hexa$noSpawnTurn() { // Hexa - Rest ticks
+         final int interval = com.minehx.hexa.ConfigManager.spawnChunkInterval;
+         final long time = this.level.getGameTime();
+-        if (interval <= 1 || time % interval == 0L || !com.minehx.hexa.ConfigManager.spawnBackoff || !com.minehx.hexa.Turns.canRest() || this.level.isThundering()) {
++        if (interval <= 1 || com.minehx.hexa.Turns.spawnClock(time) % interval == 0L || !com.minehx.hexa.ConfigManager.spawnBackoff || !com.minehx.hexa.Turns.canRest() || this.level.isThundering()) {
+             return false;
+         }
+         final int chunks = ((ca.spottedleaf.moonrise.patches.chunk_tick_iteration.ChunkTickServerLevel)this.level).moonrise$getPlayerTickingChunks().size();
+@@ -808,7 +808,9 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         int count = 0;
+         // Hexa start - Group turns
+         final int groups = all ? 1 : com.minehx.hexa.Turns.chunkGroups(size, stride);
+-        final int group = all ? 0 : com.minehx.hexa.Turns.chunkGroup(Math.floorMod((int) this.level.getGameTime(), stride), groups, stride);
++        final int group = all ? 0 : com.minehx.hexa.Turns.chunkGroup((int) Math.floorMod(com.minehx.hexa.Turns.spawnClock(this.level.getGameTime()), (long) stride), groups, stride);
++        this.hexa$spawnTurn = (int) (com.minehx.hexa.Turns.spawnClock(this.level.getGameTime()) / stride); // Hexa - Spread heavy turns
++        this.hexa$spawnGroups = groups;
+         for (int i = group < 0 ? size : group; i < size; i += groups) {
+         // Hexa end - Group turns
+             if (!all && wait[i] > 0) {
+@@ -820,7 +822,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                 slots[count++] = i;
+                 output.add(chunk);
+             } else if (!all) {
+-                wait[i] = (1 << HEXA_MAX_BACKOFF) - 1;
++                wait[i] = this.hexa$spawnWait(i, HEXA_MAX_BACKOFF); // Hexa - Spread heavy turns
+             }
+         }
+         this.hexa$collected = slots;
+@@ -845,8 +847,19 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             this.hexa$spawnMisses[slot] = 0;
+             ++this.hexa$spawnBackoff[slot];
+         }
+-        this.hexa$spawnWait[slot] = (byte) ((1 << this.hexa$spawnBackoff[slot]) - 1);
++        this.hexa$spawnWait[slot] = this.hexa$spawnWait(slot, this.hexa$spawnBackoff[slot]); // Hexa - Spread heavy turns
+     }
++
++    // Hexa start - Spread heavy turns
++    // Chunks without luck back off at about the same time. If each of them then waited the same number of turns, they would
++    // all be tried together in one turn and none in the others, so every slot keeps to its own turns.
++    private int hexa$spawnTurn, hexa$spawnGroups = 1;
++
++    private byte hexa$spawnWait(final int slot, final int backoff) {
++        final int period = 1 << backoff;
++        return (byte) (period - 1 - (this.hexa$spawnTurn + slot / this.hexa$spawnGroups & period - 1));
++    }
++    // Hexa end - Spread heavy turns
+     // Hexa end - Batched chunk ticks
+ 
+     void collectSpawningChunks(List<LevelChunk> output) {
+diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
+index 83776205d8ea528ec29d73f29f83da78101f16f6..2309fd74632e2cb4cc522e4b50f7e1e14b7bacf5 100644
+--- a/net/minecraft/server/level/ServerChunkCache.java
++++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -180,7 +180,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+             final long now = world.getGameTime();
+             int visited = 0;
+             // Hexa start - Group turns
+-            final int groups = com.minehx.hexa.Turns.chunkGroups(size, batch);
++            final int groups = com.minehx.hexa.Turns.randomTickGroups(size, batch); // Hexa - Spread heavy turns
+             final int group = com.minehx.hexa.Turns.chunkGroup((int) Math.floorMod(now + Math.floorDiv(now, (long) batch), (long) batch), groups, batch);
+             for (int i = group < 0 ? size : group; i < size; i += groups) {
+             // Hexa end - Group turns
+@@ -602,7 +602,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+     private void tickChunks(ProfilerFiller profiler, long timeInhabited) {
+         profiler.push("naturalSpawnCount");
+         // Hexa start - Rest ticks
+-        if (this.lastSpawnState != null && this.level.getGameTime() % Math.max(1, com.minehx.hexa.ConfigManager.spawnStateInterval) != 0 && this.chunkMap.hexa$noSpawnTurn()) {
++        if (this.lastSpawnState != null && com.minehx.hexa.Turns.spawnStateClock(this.level.getGameTime()) % Math.max(1, com.minehx.hexa.ConfigManager.spawnStateInterval) != 0 && this.chunkMap.hexa$noSpawnTurn()) {
+             profiler.popPush("tickTickingChunks");
+             this.iterateTickingChunksFaster();
+             if (this.level.getGameRules().get(GameRules.SPAWN_MOBS) && !this.level.players().isEmpty()) {
+@@ -621,7 +621,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+         // largest fixed cost of spawning. Spawns made in between are still added to the reused state and to the
+         // per-player backoff counts, so reuse can only make spawning slightly more conservative, never exceed caps.
+         final int hexaStateInterval = com.minehx.hexa.ConfigManager.spawnStateInterval;
+-        if (hexaStateInterval > 1 && this.lastSpawnState != null && this.level.getGameTime() % hexaStateInterval != 0) {
++        if (hexaStateInterval > 1 && this.lastSpawnState != null && com.minehx.hexa.Turns.spawnStateClock(this.level.getGameTime()) % hexaStateInterval != 0) {
+             spawnState = this.lastSpawnState;
+         } else
+         // Hexa end - Reuse natural spawn state
+@@ -653,7 +653,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+             // Paper start - PlayerNaturallySpawnCreaturesEvent
+             final boolean hexa$heard = com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent.getHandlerList().getRegisteredListeners().length != 0; // Hexa - Reuse unheard spawn events
+             for (ServerPlayer entityPlayer : this.level.players()) {
+-                if (!hexa$heard && this.level.getGameTime() % 20L != 0L && entityPlayer.playerNaturallySpawnedEvent != null && !entityPlayer.playerNaturallySpawnedEvent.isCancelled()) continue; // Hexa - Batched chunk ticks: the view distance rarely changes
++                if (!hexa$heard && com.minehx.hexa.Turns.spawnClock(this.level.getGameTime()) % 20L != 0L && entityPlayer.playerNaturallySpawnedEvent != null && !entityPlayer.playerNaturallySpawnedEvent.isCancelled()) continue; // Hexa - Batched chunk ticks: the view distance rarely changes
+                 int chunkRange = Math.min(level.spigotConfig.mobSpawnRange, entityPlayer.getBukkitEntity().getViewDistance());
+                 chunkRange = Math.min(chunkRange, 8);
+                 // Hexa start - Reuse unheard spawn events
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index 5ce8ab4f23b61a0b4a1eb3a3f9934ca08abb8cfa..f33613b0418447faab1ae5ec12ede80229b3f6b6 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -730,7 +730,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+         // CraftBukkit end
+         // Hexa start - Group turns: much of a player's tick runs on multiples of 10 and 20 of this counter
+         if (com.minehx.hexa.ConfigManager.groupTurns) {
+-            this.tickCount += Math.floorMod(net.minecraft.server.MinecraftServer.currentTick + com.minehx.hexa.Turns.player(this.getId()) - this.tickCount, 40);
++            this.tickCount += Math.floorMod(net.minecraft.server.MinecraftServer.currentTick + com.minehx.hexa.Turns.fullTick(this.hexa$turn) - this.tickCount, 40); // Hexa - Spread heavy turns
+         }
+         // Hexa end - Group turns
+         this.connection.tickClientLoadTimeout();
+@@ -959,6 +959,8 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+     // nothing is going on. After such a tick, the next few only advance the timers, as long as a handful of cheap checks
+     // still say so. Anything that does happen (damage, an effect, a menu, another item in hand, sneaking, entering
+     // water, touching a block that does something, ...) ends that at once, with a full tick in the same tick.
++    private static int hexa$turns; // Hexa - Spread heavy turns: in the order of joining, so that the groups are even
++    private final int hexa$turn = hexa$turns++ & Integer.MAX_VALUE;
+     private boolean hexa$light;
+     private int hexa$stillFor;
+     private double hexa$lightX, hexa$lightY, hexa$lightZ;
+@@ -1061,7 +1063,8 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+         if (!fed) this.foodData.tick(this);
+         this.hexa$pickupScan();
+         // Hexa start - Rest player ticks: the next tick may be skipped if nothing wakes the player
+-        if (fed && this.hurtTime <= 0 && !this.swinging && com.minehx.hexa.Turns.canRest()) {
++        if (fed && this.hurtTime <= 0 && !this.swinging && com.minehx.hexa.Turns.canRest()
++            && (this.tickCount + 1) % com.minehx.hexa.ConfigManager.lightTicksIdle != 0 && (this.tickCount + 1) % com.minehx.hexa.ConfigManager.lightTicksMoving != 0) { // Hexa - Spread heavy turns: never skip the full tick
+             this.hexa$restTick = MinecraftServer.currentTick + 1;
+         }
+         // Hexa end - Rest player ticks
+diff --git a/net/minecraft/world/entity/Mob.java b/net/minecraft/world/entity/Mob.java
+index a2acc2dc726af2efb7c24a8ffd678c821cf06252..dd61a67b8a40eaeb88a9d433477360dbc0972982 100644
+--- a/net/minecraft/world/entity/Mob.java
++++ b/net/minecraft/world/entity/Mob.java
+@@ -795,7 +795,7 @@ public abstract class Mob extends LivingEntity implements EquipmentUser, Leashab
+             // Every mob searched for its nearest player every tick. Check every N ticks (staggered by id); a hard
+             // despawn waits at most N-1 ticks and the random soft-despawn chance is scaled by N to keep its rate.
+             final int hexaInterval = com.minehx.hexa.ConfigManager.despawnCheckInterval * (this.hexa$recentlyFrozen() ? 10 : 1); // Hexa - Mob AI mode: frozen mobs check 10x less often
+-            if (hexaInterval > 1 && (this.hexa$recentlyFrozen() ? net.minecraft.server.MinecraftServer.currentTick + com.minehx.hexa.Turns.entity(this.getId()) : this.tickCount + this.getId()) % hexaInterval != 0) { // Hexa - Group turns
++            if (hexaInterval > 1 && (this.hexa$recentlyFrozen() ? net.minecraft.server.MinecraftServer.currentTick + com.minehx.hexa.Turns.rareTurn(this.getId(), hexaInterval) : this.tickCount + this.getId()) % hexaInterval != 0) { // Hexa - Spread heavy turns
+                 return;
+             }
+             // Hexa end - Staggered despawn checks
+@@ -875,7 +875,7 @@ public abstract class Mob extends LivingEntity implements EquipmentUser, Leashab
+         if (com.minehx.hexa.ConfigManager.sleepingEntities && this.invulnerableTime <= 0) {
+             final int interval = com.minehx.hexa.ConfigManager.despawnCheckInterval * 10;
+             final int now = net.minecraft.server.MinecraftServer.currentTick;
+-            this.hexa$sleepUntil = now + Math.floorMod(-(now + com.minehx.hexa.Turns.entity(this.getId())), interval) - 1; // Hexa - Group turns
++            this.hexa$sleepUntil = now + Math.floorMod(-(now + com.minehx.hexa.Turns.rareTurn(this.getId(), interval)), interval) - 1; // Hexa - Spread heavy turns
+         }
+     }
+ 
+diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
+index 1f4b97502df60c2c3767efe765c2af5fd1bdea39..3fa5b0e80d83a3381def26e9bcdc6c47754cb529 100644
+--- a/net/minecraft/world/entity/player/Player.java
++++ b/net/minecraft/world/entity/player/Player.java
+@@ -552,7 +552,7 @@ public abstract class Player extends Avatar implements ContainerUser {
+         // Hexa - Staggered pickup scans: the touch scan (items, xp, arrows) queried every entity around every player
+         // every tick; in crowds that is mostly other players. Scan every N ticks, staggered per player.
+         final int hexaPickup = com.minehx.hexa.ConfigManager.pickupInterval;
+-        if (this.getHealth() > 0.0F && !this.isSpectator() && (hexaPickup <= 1 || (com.minehx.hexa.ConfigManager.groupTurns ? this.tickCount : this.tickCount + this.getId()) % hexaPickup == 0)) {
++        if (this.getHealth() > 0.0F && !this.isSpectator() && (hexaPickup <= 1 || (com.minehx.hexa.ConfigManager.groupTurns ? net.minecraft.server.MinecraftServer.currentTick : this.tickCount + this.getId()) % hexaPickup == 0)) {
+             AABB aabb;
+             if (this.isPassenger() && !this.getVehicle().isRemoved()) {
+                 aabb = this.getBoundingBox().minmax(this.getVehicle().getBoundingBox()).inflate(1.0, 0.0, 1.0);
+diff --git a/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java b/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
+index d41042ba5ee308ed03fef2df54ae79ddbbeb3608..ddfb32792b16da63539d7c9a469f616a74ef9332 100644
+--- a/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
++++ b/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
+@@ -351,7 +351,7 @@ public abstract class AbstractMinecart extends VehicleEntity {
+         this.hexa$restYaw = yaw;
+         if (motion.x != 0.0 || motion.z != 0.0) this.setDeltaMovement(0.0, motion.y, 0.0); // drag never quite gets it to zero
+         this.hexa$restMotion = this.getDeltaMovement();
+-        this.hexa$restTicks = 79 - Math.floorMod(net.minecraft.server.MinecraftServer.currentTick + com.minehx.hexa.Turns.entity(this.getId()), 80); // Hexa - Group turns
++        this.hexa$restTicks = 79 - Math.floorMod(net.minecraft.server.MinecraftServer.currentTick + com.minehx.hexa.Turns.rareTurn(this.getId(), 80), 80); // Hexa - Spread heavy turns
+     }
+     // Hexa end - Resting minecarts
+ 

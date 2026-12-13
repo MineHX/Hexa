@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 22:44:31 -0600
+Subject: [PATCH] Skip move event rollback
+
+
+diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+index a8677b54a7c1a41fafec8a40494f8e9aedf24da1..7138f7f82f42ddd903e751edbcc1ad729d402711 100644
+--- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+@@ -1735,6 +1735,14 @@ public class ServerGamePacketListenerImpl
+                                     // Paper end - Add fail move event
+                                     // CraftBukkit start - fire PlayerMoveEvent
+                                     // Reset to old location first
++                                    // Hexa start - Skip move event rollback
++                                    // Moving back and forth doubles and triples the section and chunk change work of every
++                                    // border crossing, and only a listener of the move event could see the old location.
++                                    final boolean hexa$rollback = !com.minehx.hexa.ConfigManager.skipMoveRollback
++                                        || this.justTeleported
++                                        || PlayerMoveEvent.getHandlerList().getRegisteredListeners().length != 0;
++                                    if (hexa$rollback)
++                                    // Hexa end - Skip move event rollback
+                                     this.player.absSnapTo(prevX, prevY, prevZ, prevYaw, prevPitch);
+ 
+                                     org.bukkit.entity.Player player = this.getCraftPlayer();
+@@ -1747,7 +1755,7 @@ public class ServerGamePacketListenerImpl
+                                         this.hasMoved = true;
+                                     }
+                                     Location from = new Location(player.getWorld(), this.lastPosX, this.lastPosY, this.lastPosZ, this.lastYaw, this.lastPitch); // Get the Players previous Event location.
+-                                    Location to = player.getLocation().clone(); // Start off the To location as the Players current location.
++                                    Location to = hexa$rollback ? player.getLocation().clone() : new Location(player.getWorld(), prevX, prevY, prevZ, prevYaw, prevPitch); // Start off the To location as the Players current location. // Hexa - Skip move event rollback
+ 
+                                     // If the packet contains movement information then we update the To location with the correct XYZ.
+                                     if (packet.hasPos) {
+@@ -1775,6 +1783,7 @@ public class ServerGamePacketListenerImpl
+ 
+                                         if (!to.getWorld().getUID().equals(from.getWorld().getUID()) || to.getBlockX() != from.getBlockX() || to.getBlockY() != from.getBlockY() || to.getBlockZ() != from.getBlockZ() || to.getYaw() != from.getYaw() || to.getPitch() != from.getPitch()) this.player.resetLastActionTime(); // Purpur - AFK API
+ 
++                                        if (hexa$rollback) { // Hexa - Skip move event rollback
+                                         Location oldTo = to.clone();
+                                         PlayerMoveEvent event = new PlayerMoveEvent(player, from, to);
+                                         this.cserver.getPluginManager().callEvent(event);
+@@ -1799,8 +1808,10 @@ public class ServerGamePacketListenerImpl
+                                             this.justTeleported = false;
+                                             return;
+                                         }
++                                        } // Hexa - Skip move event rollback
+                                     }
+                                     // Paper end
++                                    if (hexa$rollback) // Hexa - Skip move event rollback: already there
+                                     this.player.absSnapTo(d, d1, d2, f, f1);
+                                     boolean isAutoSpinAttack = this.player.isAutoSpinAttack();
+                                     this.clientIsFloating = verticalDelta >= -0.03125

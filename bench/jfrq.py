@@ -6,12 +6,12 @@
 # Method names match on suffix, e.g. "HashMap.putVal" or "ChunkMap$TrackedEntity.updatePlayer".
 import collections, os, pickle, subprocess, sys
 
-# Set PULSE_THREAD="Netty" (prefix) to look at other threads than the server thread.
-THREAD = os.environ.get("PULSE_THREAD", "Server thread")
-# PULSE_EVENT=jdk.CPUTimeSample reads the Linux CPU time samples instead (host runs record them every 1 ms).
-EVENT = os.environ.get("PULSE_EVENT", "jdk.ExecutionSample")
-# PULSE_IN=MinecraftServer.tickServer keeps only samples below that method: the part that mspt measures.
-INSIDE = os.environ.get("PULSE_IN")
+# Set HEXA_THREAD="Netty" (prefix) to look at other threads than the server thread.
+THREAD = os.environ.get("HEXA_THREAD", "Server thread")
+# HEXA_EVENT=jdk.CPUTimeSample reads the Linux CPU time samples instead (host runs record them every 1 ms).
+EVENT = os.environ.get("HEXA_EVENT", "jdk.ExecutionSample")
+# HEXA_IN=MinecraftServer.tickServer keeps only samples below that method: the part that mspt measures.
+INSIDE = os.environ.get("HEXA_IN")
 JFR = r"C:\Program Files\Java\jdk-25.0.2\bin\jfr.exe"
 
 

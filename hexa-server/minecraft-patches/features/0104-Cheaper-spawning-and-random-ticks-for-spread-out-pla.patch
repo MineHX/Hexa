@@ -1,0 +1,107 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sat, 12 Dec 2026 01:39:39 -0600
+Subject: [PATCH] Cheaper spawning and random ticks for spread out players
+
+
+diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
+index 626a80dc4a09ee3506a9e4b2bb77d720db305a6e..0d0b1397427de15fdc0d2daa77502a93cb4cb5bd 100644
+--- a/net/minecraft/server/level/ServerChunkCache.java
++++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -173,7 +173,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+         java.util.Objects.checkFromToIndex(0, size, raw.length);
+         final int hexaRange = com.minehx.hexa.ConfigManager.randomTickRange; // Hexa - Random tick range
+         for (int i = 0; i < size; ++i) {
+-            world.tickChunk(raw[i], hexaRange > 0 && randomTickSpeed > 0 && !this.hexa$playerWithin(raw[i], hexaRange) ? 0 : randomTickSpeed); // Hexa - Random tick range
++            world.tickChunk(raw[i], hexaRange > 0 && randomTickSpeed > 0 && !this.hexa$randomTicksNear(raw[i], hexaRange) ? 0 : randomTickSpeed); // Hexa - Random tick range
+ 
+             // call mid-tick tasks for chunk system
+             if ((i & 7) == 0) {
+@@ -184,6 +184,19 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+     }
+     // Paper end - chunk tick iteration optimisations
+ 
++    // Hexa start - Cheaper spawning and random ticks for spread out players
++    // Asked for every loaded chunk every tick. Players need seconds to cross a chunk, so keep the answer for about half a second.
++    private boolean hexa$randomTicksNear(final LevelChunk chunk, final int range) {
++        final int tick = net.minecraft.server.MinecraftServer.currentTick;
++        if (tick - chunk.hexa$nearCheckedAt >= 0 && tick - chunk.hexa$nearCheckedAt < 8) {
++            return chunk.hexa$near;
++        }
++        // Spread the checks of chunks that were loaded together over several ticks.
++        chunk.hexa$nearCheckedAt = chunk.hexa$nearCheckedAt == Integer.MIN_VALUE / 2 ? tick - (chunk.locX + chunk.locZ & 7) : tick;
++        return chunk.hexa$near = this.hexa$playerWithin(chunk, range);
++    }
++    // Hexa end - Cheaper spawning and random ticks for spread out players
++
+     // Hexa start - Random tick range
+     // Random ticks (crop/tree growth, grass spread, ...) and snow/ice only run in chunks within this many chunks of a
+     // player instead of the whole simulation distance; far chunks still tick entities, block ticks and lightning.
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index b597acc5f8ce6ece01e5230bde08ff2e9126bb45..a48267f13d9a273c1568ede717040125d7c08689 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -2839,32 +2839,31 @@ public class ServerLevel extends Level implements ServerEntityGetter, WorldGenLe
+     public final double hexa$spawnPlayerDistanceSq(final double x, final double y, final double z, final boolean ignoreCreative) {
+         if (com.minehx.hexa.ConfigManager.localSpawnPlayerDistance) {
+             final var nearbyPlayers = this.moonrise$getNearbyPlayers();
+-            final var nearbyType = ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.GENERAL_REALLY_SMALL;
+-            final var nearby = nearbyPlayers.getPlayersByBlock(Mth.floor(x), Mth.floor(z), nearbyType);
+-            if (nearby != null) {
+-                final double radius = ca.spottedleaf.moonrise.common.misc.NearbyPlayers.GENERAL_REALLY_SMALL_AREA_VIEW_DISTANCE_BLOCKS;
+-                final double limitSq = radius * radius;
+-                double nearest = limitSq;
+-                final ServerPlayer[] players = nearby.getRawDataUnchecked();
+-                // Hexa start - Group players by chunk for spawning
+-                final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.HexaGroups groups = nearbyPlayers.hexa$groups();
+-                if (groups != null) {
+-                    nearest = groups.nearestSpawnPlayerSq(x, y, z, limitSq, ignoreCreative);
+-                } else
+-                // Hexa end - Group players by chunk for spawning
+-                for (int i = 0, size = nearby.size(); i < size; ++i) {
++            // Hexa start - Cheaper spawning and random ticks for spread out players
++            // Attempts in caves far below a player used to end in a scan of every player in the world.
++            final var groups = nearbyPlayers.hexa$groups();
++            if (groups != null) {
++                return groups.nearestSpawnPlayerSq(x, y, z, Double.POSITIVE_INFINITY, ignoreCreative);
++            }
++            final var small = nearbyPlayers.getPlayersByBlock(Mth.floor(x), Mth.floor(z), ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.GENERAL_SMALL);
++            if (small != null) {
++                double nearest = Double.POSITIVE_INFINITY;
++                final ServerPlayer[] players = small.getRawDataUnchecked();
++                for (int i = 0, size = small.size(); i < size; ++i) {
+                     final ServerPlayer player = players[i];
+                     final double distance = player.distanceToSqr(x, y, z);
+                     if (distance < nearest && !player.isSpectator() && (!ignoreCreative || !player.isCreative())) {
+                         nearest = distance;
+                     }
+                 }
+-                // Players outside this chunk map cannot be closer than its guaranteed horizontal radius.
+-                if (nearest < limitSq) {
++                // Anyone not in the list is at least 160 blocks away, and spawning only compares with up to 128 blocks.
++                // So past 160 blocks it makes no difference whether somebody else is a little closer.
++                if (nearest != Double.POSITIVE_INFINITY) {
+                     return nearest;
+                 }
+             }
+         }
++        // Hexa end - Cheaper spawning and random ticks for spread out players
+         final Player nearest = this.getNearestPlayer(x, y, z, -1.0, ignoreCreative);
+         return nearest == null ? Double.POSITIVE_INFINITY : nearest.distanceToSqr(x, y, z);
+     }
+diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
+index ddf9fe0f839173a5d9b0011a5097aebe7a9b006f..a6c9fca370682aac2151d4632a57476d41d44c90 100644
+--- a/net/minecraft/world/level/chunk/LevelChunk.java
++++ b/net/minecraft/world/level/chunk/LevelChunk.java
+@@ -243,6 +243,11 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+     // through ServerChunkCache.onLightUpdate. Both drop the cached packet.
+     public net.minecraft.network.protocol.game.@org.jspecify.annotations.Nullable ClientboundLevelChunkWithLightPacket hexa$sharedPacket;
+ 
++    // Hexa start - Cheaper spawning and random ticks for spread out players
++    public int hexa$nearCheckedAt = Integer.MIN_VALUE / 2;
++    public boolean hexa$near;
++    // Hexa end - Cheaper spawning and random ticks for spread out players
++
+     public void hexa$invalidateSharedPacket() {
+         this.hexa$sharedPacket = null;
+     }

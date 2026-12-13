@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Fri, 11 Dec 2026 17:16:47 -0600
+Subject: [PATCH] Reserve room in reused packet outboxes
+
+
+diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
+index 2564fd3510a8a957070e1c53db31579cd1422894..6b50e0c5bd52f8c296118d28eb84d3b24789aaf1 100644
+--- a/net/minecraft/network/Connection.java
++++ b/net/minecraft/network/Connection.java
+@@ -500,9 +500,16 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+         }
+         final boolean reuse = com.minehx.hexa.ConfigManager.reuseOutboxBatches;
+         final java.util.ArrayList<Object> spare = reuse ? this.hexa$spareOutbox.getAndSet(null) : null;
+-        final int capacity = Math.max(16, batch.size() + (batch.size() >> 1));
+-        this.hexa$outbox = spare != null ? spare
+-            : new java.util.ArrayList<>(reuse ? Math.min(HEXA_MAX_REUSABLE_BATCH, capacity) : capacity);
++        final int predicted = Math.max(16, batch.size() + (batch.size() >> 1));
++        final int capacity = reuse ? Math.min(HEXA_MAX_REUSABLE_BATCH, predicted) : predicted;
++        if (spare != null) {
++            if (com.minehx.hexa.ConfigManager.reserveReusedOutboxCapacity) {
++                spare.ensureCapacity(capacity);
++            }
++            this.hexa$outbox = spare;
++        } else {
++            this.hexa$outbox = new java.util.ArrayList<>(capacity);
++        }
+         this.channel.eventLoop().execute(() -> {
+             try {
+                 for (int i = 0, len = batch.size(); i < len; ++i) {

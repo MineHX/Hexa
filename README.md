@@ -1,53 +1,49 @@
 <div align="center">
 
-<img src="assets/banner.png" alt="Pulse Banner" width="100%">
+<img src="assets/banner.png" alt="Hexa Banner" width="100%">
 
-# Pulse
-### The Heartbeat of High-Performance Networking
+# Hexa
+### High-Performance Minecraft Server Software by MineHX
 
-**Pulse** is a high-performance Minecraft server implementation designed to redefine network efficiency. By replacing standard packet handling with sophisticated smart batching, Pulse reduces system call overhead and lowers network throughput, providing a smoother experience for large-scale player counts.
+**Hexa** is a high-performance Minecraft server built to hold large player counts at low tick times. It combines smart packet batching with deep tick-level optimizations: heavy work is spread evenly across ticks, idle players and mobs rest, and worlds, players and pathfinding run in parallel.
 
-[![Website](https://img.shields.io/badge/Website-pulsemc.dev-333333?style=for-the-badge&logo=google-chrome&logoColor=007bff)](https://pulsemc.dev)
-[![Discord](https://img.shields.io/discord/1458504248215212145.svg?label=&logo=discord&logoColor=ffffff&color=403e3e&labelColor=5865F2&style=for-the-badge)](https://dsc.gg/Pulse-MC)
-[![Documentation](https://img.shields.io/badge/Java-Docs-333333?style=for-the-badge&logo=openjdk&logoColor=white&labelColor=ED8B00)](https://jd.pulsemc.dev)
+[![Website](https://img.shields.io/badge/Website-minehx.com-333333?style=for-the-badge&logo=google-chrome&logoColor=007bff)](https://minehx.com)
+[![Documentation](https://img.shields.io/badge/Java-Docs-333333?style=for-the-badge&logo=openjdk&logoColor=white&labelColor=ED8B00)](https://jd.minehx.com)
 
 </div>
 
 ## Project Overview
 
-Pulse is a vertically integrated networking software that replaces standard protocol handling with a smart batching system. By grouping packets into compressed "pulses", we drastically reduce CPU syscall overhead and improve packet throughput.
+Hexa replaces standard protocol handling with a smart batching system and reworks the server tick so it stays flat under load. Every change from vanilla behavior is on by default and can be turned off in `hexa.yml`.
 
 ---
 
 ## Server Administrators
 
-Pulse is a drop-in replacement for Purpur. Download the latest JAR from our website and run it just like you would run a standard Purpur server.
+Hexa is a drop-in replacement for Purpur. Download the latest JAR from our website and run it just like you would run a standard Purpur server.
 
-[//]: # (* Documentation: [docs.pulsemc.dev]&#40;https://docs.pulsemc.dev&#41;)
-* Latest Builds: [pulsemc.dev/releases](https://pulsemc.dev)
+* Latest Builds: [minehx.com](https://minehx.com)
+
+Switching from Pulse? Your `pulse.yml` is renamed to `hexa.yml` on first start. The admin command is now `/hexa`, and permissions are `hexa.*`.
 
 ---
 
-## bStats
-
-<img src="https://api.pulsemc.dev/bstats/28846/__allcharts.svg?range=7d&gridColor=%23252732&scale=3" alt="bStats Chart" width="100%">
-
 ## Plugin Developers
 
-Pulse provides a specialized API for advanced networking control and virtual entity/block management.
+Hexa provides a specialized API for advanced networking control and virtual entity/block management.
 
 ### Maven Repository
-Add this to your project to access the Pulse API:
+Add this to your project to access the Hexa API:
 
 ```xml
 <repository>
-    <id>pulse-repo</id>
-    <url>https://maven.pulsemc.dev/snapshots</url>
+    <id>minehx-repo</id>
+    <url>https://maven.minehx.com/snapshots</url>
 </repository>
 
 <dependency>
-    <groupId>dev.pulsemc.pulse</groupId>
-    <artifactId>pulse-api</artifactId>
+    <groupId>com.minehx.hexa</groupId>
+    <artifactId>hexa-api</artifactId>
     <version>1.21.11-SNAPSHOT</version>
     <scope>provided</scope>
 </dependency>
@@ -56,15 +52,15 @@ Add this to your project to access the Pulse API:
 ### Gradle (Kotlin DSL)
 ```kotlin
 repositories {
-    maven("https://maven.pulsemc.dev/snapshots")
+    maven("https://maven.minehx.com/snapshots")
 }
 
 dependencies {
-    compileOnly("dev.pulsemc.pulse:pulse-api:1.21.11-SNAPSHOT")
+    compileOnly("com.minehx.hexa:hexa-api:1.21.11-SNAPSHOT")
 }
 ```
 
-* API Javadocs: [jd.pulsemc.dev](https://jd.pulsemc.dev)
+* API Javadocs: [jd.minehx.com](https://jd.minehx.com)
 
 ---
 
@@ -74,21 +70,23 @@ dependencies {
 | :--- | :--- |
 | **Logical Batching** | Groups packets within a tick to prevent network congestion. |
 | **Virtual Blocks** | Persistent client-side blocks that survive chunk updates. |
-| **Hybrid Protocol** | Optimized network transport for high-density environments. |
 | **Smart Throttling** | Prioritizes combat and critical data over background updates. |
-| **Chunk Optimization** | Replaces rapid block changes with full chunk packets under load. |
+| **Spread Ticks** | Joins, chunk saves, spawning and other heavy work are split across ticks instead of spiking one. |
+| **Resting Entities** | Idle players, mobs, minecarts and block entities skip work until something changes. |
+| **Parallel Ticking** | Worlds, players, sensors, tracker scans and pathfinding run on worker threads. |
+| **Hub Mode** | Holds large crowds in one place by limiting who each player sees. |
 
 ---
 
 ## Compiling from Source
 
-To compile Pulse, you need JDK 21 and an active internet connection.
+To compile Hexa, you need JDK 21 and an active internet connection.
 
 1. Clone this repository.
 2. Run `./gradlew applyAllPatches`.
 3. Run `./gradlew createMojmapPaperclipJar`.
 
-The compiled jar will be located in the `pulse-server/build/libs` directory.
+The compiled jar will be located in the `hexa-server/build/libs` directory.
 
 ---
 
@@ -98,25 +96,14 @@ See [Contributing](CONTRIBUTING.md)
 
 ---
 
-## Support and Contributions
+## Credits
 
-Pulse is an open-source project. We welcome contributions regarding Netty, NMS, and protocol-level optimizations.
+Hexa is a fork of [**Pulse**](https://github.com/Pulse-MC/Pulse), created by Tizis and the [Pulse-MC team](https://github.com/Pulse-MC). The packet batching system, virtual block and entity API, and this README's design come from their work. Thank you!
 
-* Discord: [Join our community](https://dsc.gg/Pulse-MC)
-* Issues: [Report bugs on GitHub](https://github.com/Pulse-MC/Pulse/issues)
-
----
-
-## Support the Project
-
-Pulse is an open-source project maintained by the community. Hosting costs (Maven repo, build servers, website) are covered by donations. If Pulse has helped your server's performance, consider supporting us on Boosty:
-
-[**Support PulseMC on Boosty**](https://boosty.to/pulsedevs)
-
-Your support keeps the project active and allows us to focus on building new, low-level networking optimizations.
+Hexa also builds on [Purpur](https://github.com/PurpurMC/Purpur), [Paper](https://github.com/PaperMC/Paper) and Spigot. See [LICENSE.md](LICENSE.md).
 
 ---
 
 <div align="center">
-  <b>Pulse: The Heartbeat of High-Performance Networking.</b>
+  <b>Hexa by <a href="https://minehx.com">MineHX</a></b>
 </div>
