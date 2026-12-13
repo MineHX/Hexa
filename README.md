@@ -234,7 +234,11 @@ We looked up every paid server jar we could find for Minecraft 1.21.x to 26.x, F
 | **TPS / MSPT tools** | ✅ `/tps`, spark, Purpur's `/tpsbar`, plus `/hexa bar` and `/hexa stats` | `/tps`, spark; performance diagnosis (Plus) | `/tps`, spark | `/tps`, spark; thread census report, `/canvas chunkthreads status` | `/tps`, spark | `/tps`, spark; live monitoring | `/tps`, spark; dashboard, lag finder |
 | **Toggle each change** | ✅ Every change, in `hexa.yml` | ❔ | ❔ | ✅ Per-module config with kill switches | ❔ | ✅ Per-module controls | ❔ |
 | **Plugin compatibility** | Full Paper / Purpur API | "Complete" | Pufferfish API | 114 reviewed plugins (Folia rules) | Paper API | Paper API | Leaf / Paper API |
-| **1.8 combat** | ❔ | Fast crystals | ❔ | ❔ | ❔ | ❔ | ✅ |
+| **Combat** | ✅ Hit and damage packets skip batching and go out at once; cheaper swing checks | ✅ Fast crystals | ❔ | ❔ | ❔ | ❔ | ✅ 1.8 combat |
+| **TNT / explosions** | ✅ TNT merging; a chunk with 512+ block changes in one tick gets one chunk resend instead of hundreds of block packets | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
+| **Redstone** | Paper's Alternate Current option (no Hexa patch yet) | Paper's option | Paper's option | Paper's option | Paper's option | Paper's option | Paper's option |
+| **Falling blocks (sand, gravel)** | Nothing extra yet | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
+| **Hoppers & block entities** | ✅ Idle block entities sleep; compact ticker lists | ❔ | ❔ | ✅ Furnaces, brewing stands and spawners in heavy chunks tick on lane threads (hoppers stay on the region thread) | ❔ | ❔ | ❔ |
 | **Self-updating** | ✅ `/update` from GitHub | ❔ | Via host panel | ❔ | ❔ | ❔ | ❔ |
 | **Published benchmarks** | ✅ **2,000 in one spot: 19.4 ms, 20 TPS; 1,000 in one spot: 9.4 ms; 60 players: 0.33 ms** | None (testimonials: "over 1000 players") | None ("30% more performance" claim) | Claims 20 TPS with 16 cores split evenly, "4x more ticks per second", a region tick down from 200 ms to 13 ms (no player count given) | None ("1000+ players in one place" claim) | Claims 1,000 spread: 14.6 ms (19.6–20 TPS); 1,000 in a hub: 40 ms (19.6 TPS); 2,000 spread: 29.7 ms; 2,000 in a hub: 34.8 ms, showing only the nearest 16 players | None |
 
