@@ -44,7 +44,7 @@ Every paid jar we could find for Minecraft 1.21.x to 26.x, Folia forks included,
 | Spread heavy work | ✅ | ❔ | ❔ | ✅ | ❔ | ❔ | ❔ | ≈ |
 | Combat | ✅ | ✅ | ❔ | ❔ | ❔ | ❔ | ✅ | ≈ |
 | TNT / explosions | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ |
-| Redstone | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ≈ |
+| Redstone | ➖ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ |
 | Falling blocks | ➖ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ |
 | Hoppers & block entities | ✅ | ❔ | ❔ | ✅ | ❔ | ❔ | ❔ | ≈ |
 | Toggle every change | ✅ | ❔ | ❔ | ✅ | ❔ | ✅ | ❔ | ✅ |
@@ -76,7 +76,7 @@ Click a jar to see exactly what each cell above stands for, in their words.
 - **Plugin compatibility:** Full Paper / Purpur API
 - **Combat:** Hit and damage packets skip batching and go out at once; cheaper swing checks
 - **TNT / explosions:** Half done. TNT merging came from an upstream patch and we've tweaked it, and a chunk with 512+ block changes in one tick gets one resend instead of hundreds of block packets. Nowhere near a fully optimized cannon setup yet
-- **Redstone:** Paper's Alternate Current option (no Hexa patch yet)
+- **Redstone:** Not touched yet. Paper's Alternate Current option is there, but every Paper fork has that
 - **Falling blocks:** Nothing extra yet
 - **Hoppers & block entities:** Furnaces, smokers, blast furnaces, brewing stands and campfires skip their ticks while not in use; compact ticker lists
 - **Fixes and extras:** Lag Shield (lowers view and simulation distance during a lag spike, then restores it); SOTW grace period with a bossbar; hub mode; virtual block and entity API; mob AI modes; global spawner values; footstep, leaf decay and advancement toggles; startup config optimizer
@@ -94,7 +94,6 @@ Click a jar to see exactly what each cell above stands for, in their words.
 - **TPS / MSPT tools:** `/tps`, spark; free spark-based estimate of your gains via a ticket before buying; performance diagnosis (Plus)
 - **Plugin compatibility:** Paper API; known incompatible: MiniaturePets, ClassGraph, Java agents
 - **Combat:** Fast crystals
-- **Redstone:** Paper's option
 - **Fixes and extras:** Backported exploit fixes; AntiESP (section culling)
 - **Higher-tier extras:** Plus ($60/month): custom features and patches, private API integrations, dedicated support, in-depth performance diagnosis, "additional performance solutions"
 - **Published benchmarks:** None published. We've seen its performance first-hand: it handles about 2,000 players pretty easily
@@ -110,7 +109,6 @@ Click a jar to see exactly what each cell above stands for, in their words.
 - **Anti-xray:** Paper's built-in
 - **TPS / MSPT tools:** `/tps`, spark
 - **Plugin compatibility:** Pufferfish API
-- **Redstone:** Paper's option
 - **Fixes and extras:** Async pathfinding and entity tracker "and more"
 - **Higher-tier extras:** Comes with Pufferfish Host plans
 - **Self-updating:** Via host panel
@@ -129,7 +127,6 @@ Click a jar to see exactly what each cell above stands for, in their words.
 - **TPS / MSPT tools:** `/tps`, spark; thread census report, `/canvas chunkthreads status`
 - **Toggle every change:** Per-module config with kill switches
 - **Plugin compatibility:** 114 reviewed plugins (Folia rules)
-- **Redstone:** Paper's option
 - **Hoppers & block entities:** Furnaces, brewing stands and spawners in heavy chunks tick on lane threads (hoppers stay on the region thread)
 - **Fixes and extras:** Compatibility layer for 114 reviewed plugins; thread census report; per-module kill switches
 - **Higher-tier extras:** Permanent license instead of 12 months
@@ -144,7 +141,6 @@ Click a jar to see exactly what each cell above stands for, in their words.
 - **Anti-xray:** Paper's built-in
 - **TPS / MSPT tools:** `/tps`, spark
 - **Plugin compatibility:** Paper API
-- **Redstone:** Paper's option
 - **Published benchmarks:** None ("1000+ players in one place" claim)
 
 </details>
@@ -157,7 +153,6 @@ Click a jar to see exactly what each cell above stands for, in their words.
 - **TPS / MSPT tools:** `/tps`, spark; live monitoring
 - **Toggle every change:** Per-module controls
 - **Plugin compatibility:** Paper API
-- **Redstone:** Paper's option
 - **Fixes and extras:** Lag shield and hub mode (Hexa's versions were inspired by these); virtual block and entity API; guided setup
 - **Published benchmarks:** Claims 1,000 spread: 14.6 ms (19.6–20 TPS); 1,000 in a hub: 40 ms (19.6 TPS); 2,000 spread: 29.7 ms; 2,000 in a hub: 34.8 ms, showing only the nearest 16 players
 
@@ -172,7 +167,6 @@ Click a jar to see exactly what each cell above stands for, in their words.
 - **TPS / MSPT tools:** `/tps`, spark; dashboard, lag finder
 - **Plugin compatibility:** Leaf / Paper API
 - **Combat:** 1.8 combat
-- **Redstone:** Paper's option
 - **Fixes and extras:** Lag watcher and lag analyzer; faster chunks; vanilla gameplay
 - **Published benchmarks:** None
 
@@ -191,7 +185,7 @@ Click a jar to see exactly what each cell above stands for, in their words.
 - **Plugin compatibility:** Spigot API
 - **Combat:** ≈ Configurable knockback and armor damage
 - **TNT / explosions:** Optimized TNT (WineSpigot techniques), optimized obsidian destroyer, 1.8 or 1.20 cannons
-- **Redstone:** ≈ Cached redstone power checks (about 60% fewer dispenser lookups)
+- **Redstone:** Yes, it comes with their cannon work; ≈ cached redstone power checks (about 60% fewer dispenser lookups)
 - **Falling blocks:** Optimized sand (WineSpigot techniques)
 - **Hoppers & block entities:** ≈ Optimized entities and spawners
 - **Fixes and extras:** Basic exploit fixes; Log4j patch; WorldEdit/FAWE command crash fixes; freecam fix; ≈ invisible regions, optimized protection blocks, cane script alerts, `caneRandomTickSpeed` gamerule, Forge mod check command, vanilla behavior options

@@ -11,6 +11,7 @@ for l in lines[2:]:
 full = {"Universe":"UniverseSpigot","Puffer+":"Pufferfish+","Efficiency":"EfficiencySpigot","Nusa":"NusaSpigot","Tequila":"TequilaSpigot"}
 names = [full.get(h,h) for h in heads]
 price = {"Hexa":"FREE","UniverseSpigot":"$70 / version","Pufferfish+":"Host plans only","FlameMC":"$35.99","EfficiencySpigot":"$48.50","NusaSpigot":"$21.99","Cosmos":"$47.97","TequilaSpigot":"$300"}
+NOTES = {("TNT / explosions", 0): ("half-way", "optimized")}
 groups = [
  ("PERFORMANCE", ["Async pathfinding","Async entity tracker","Multithreading","Entity culling","Packet batching","Spread heavy work"]),
  ("GAMEPLAY", ["Combat","TNT / explosions","Redstone","Falling blocks","Hoppers & block entities","Anti-xray"]),
@@ -65,18 +66,24 @@ for gname, feats in groups:
         o.append(f'<text x="28" y="{y+RH/2+4.5}" {F} font-size="13.5" fill="{TXT}">{html.escape(f)}</text>')
         for k,s in enumerate(rows[f]):
             cx = 20 + LW + k*CW + CW/2
-            o.append(icon(cx, y+RH/2, s))
+            note = NOTES.get((f, k))
+            if note:
+                o.append(icon(cx - 34, y+RH/2, s))
+                o.append(f'<text x="{cx-20}" y="{y+RH/2-1}" {F} font-size="9.5" font-weight="600" fill="{AMBER}">{note[0]}</text>')
+                o.append(f'<text x="{cx-20}" y="{y+RH/2+10}" {F} font-size="9.5" font-weight="600" fill="{AMBER}">{note[1]}</text>')
+            else:
+                o.append(icon(cx, y+RH/2, s))
         o.append(f'<line x1="28" y1="{y+RH}" x2="{W-20}" y2="{y+RH}" stroke="{LINE}" stroke-opacity="0.6"/>')
         y += RH
 o[o.index('__HIGHLIGHT__')] = f'<rect x="{hx+4}" y="{TOP-62}" width="{CW-8}" height="{y-TOP+62+8}" rx="12" fill="url(#hx)" stroke="{LIME}" stroke-opacity="0.55" stroke-width="1.5"/>'
 # legend
 ly = y + 46
-items = [("✅","They state it"),("🟡","Inherited, opt-in or untested claim"),("≈","Assumed from sister jars"),("➖","Not there"),("❌","No"),("?","Not stated")]
+items = [("✅","They state it"),("🟡","Half-way optimized, inherited, opt-in or untested claim"),("≈","Assumed from sister jars"),("➖","Not there"),("❌","No"),("?","Not stated")]
 x = 28
 for s,label in items:
     o.append(icon(x+10, ly-4, s))
     o.append(f'<text x="{x+26}" y="{ly+0.5}" {F} font-size="12" fill="{MUTED}">{html.escape(label)}</text>')
-    x += 26 + len(label)*6.1 + 34
+    x += 26 + len(label)*6.0 + 28
 o.append(f'<text x="{W-24}" y="{H-18}" text-anchor="end" {F} font-size="11" fill="{DIM}">Hexa by MineHX · details for every cell below the chart</text>')
 o.append('</svg>')
 open(out,"w",encoding="utf-8").write("\n".join(o))
