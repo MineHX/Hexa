@@ -147,6 +147,8 @@ public class ConfigManager {
     public static boolean joinTickSlices = true;
     public static boolean groupTurns = true;
     public static boolean groupNetworkHandoffs = true;
+    public static boolean fastSnbtParse = true;
+    public static boolean fastSnbtWrite = true;
     public static boolean restTicks = true;
     public static boolean boundViewerGroups = true;
     public static boolean reusePairingAttributes = true;
@@ -575,6 +577,12 @@ public class ConfigManager {
                     .validateType(Boolean.class)
                     .get();
             groupNetworkHandoffs = new Setting<>(config, "performance.network.group-handoffs", true)
+                    .validateType(Boolean.class)
+                    .get();
+            fastSnbtParse = new Setting<>(config, "performance.snbt.fast-parse", true)
+                    .validateType(Boolean.class)
+                    .get();
+            fastSnbtWrite = new Setting<>(config, "performance.snbt.fast-write", true)
                     .validateType(Boolean.class)
                     .get();
             groupTurns = new Setting<>(config, "performance.group-turns", true)
@@ -1136,6 +1144,14 @@ public class ConfigManager {
                 # or PacketEvents, or that a packet plugin intercepts, automatically get normal packets.
                 # Needs fast-entity-broadcast and main-thread-outbox.
                 shared-broadcast-frames: true
+            
+              # Item and NBT text (SNBT), as in ItemStack#serialize, items saved in plugin configs and /give.
+              snbt:
+                # Read SNBT in the exact form the server writes it with a direct parser. Anything else, and anything
+                # with an error, still goes through Mojang's parser, so results and error messages don't change.
+                fast-parse: true
+                # Decide whether a key needs quotes without a regex. Same output.
+                fast-write: true
             
               # Chunk sending.
               chunk-loading:
