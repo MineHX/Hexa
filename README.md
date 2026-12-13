@@ -202,11 +202,57 @@ See [Contributing](CONTRIBUTING.md)
 
 Honestly? A few reasons.
 
-First, we couldn't sell it as a closed jar even if we wanted to. Hexa is built on Paper and Purpur, which are licensed under the GPLv3. That license says anyone who gets a build also gets the source code. Locking Hexa behind a paywall would break the license of the projects we stand on, and it wouldn't be fair to the people who built them.
+### Where we're coming from
 
-Second, and the real reason: we've been in this community a long time, and all we ever wanted was a Minecraft server that didn't run like crap and didn't cost north of $350 for something simple. The fast server software out there was either closed, expensive, or both. So we built the thing we wished existed, and now it's yours too.
+We're not a big company. MineHX is a few people who have been in the Minecraft server community for a long time, running servers, playing on them and watching them fall over. Every one of us has been there: a crowd shows up for an event, TPS drops, the chat fills with "lag??", and the fix on offer is a better machine or a premium jar.
 
-If Hexa helps your server, the best thanks is a bug report, a benchmark from your own hardware, or a pull request.
+All we ever wanted was a Minecraft server that didn't run like crap and didn't cost north of $350 for something simple. So we built the thing we wished existed, measured every change, and now it's yours too.
+
+### It's the right thing to do (and the license agrees)
+
+We couldn't sell it as a closed jar even if we wanted to. Hexa is built on Paper and Purpur, which are licensed under the GPLv3. That license says anyone who gets a build also gets the source code. Locking Hexa behind a paywall would break the license of the projects we stand on, and it wouldn't be fair to the people who built them. Hexa only exists because Paper, Purpur, Spigot and Pulse were shared first.
+
+### Hexa vs. the paid jars, side by side
+
+We looked up every paid server jar we could find for Minecraft 1.21.x to 26.x, Folia forks included. Everything below comes from each product's own website or marketplace listing as of December 2026. Prices change often and many were on sale. **"—" means the product doesn't advertise it**, not that it's missing.
+
+| | **Hexa** | UniverseSpigot | Pufferfish+ | FlameMC | EfficiencySpigot | NusaSpigot | Cosmos |
+|---|---|---|---|---|---|---|---|
+| **Price** | **Free** | $70 one-time; "Plus" $60/month on top | Only with Pufferfish Host plans | $35.99 (sale, from $59.99) | $48.50 (sale, from $97) | $21.99 (sale, from $39.99) | $47.97 |
+| **License** | GPLv3, forever | One-time; new major versions extra | Hosting customers only | 12-month or permanent | Paid license | Paid license | Paid license |
+| **Source code** | ✅ Open | ❌ Closed (decompiling prohibited) | ❌ Private fork | — | — | — | — |
+| **Refunds** | Nothing to refund | ❌ No refunds | 24 hours (hosting) | — | — | — | — |
+| **Minecraft version** | 1.21.11 | — | — | 26.3 | 1.21.11, 26.3 | 1.21.11, 26.1.2, 26.2 | 1.21 to 26.x |
+| **Based on** | Purpur | Paper | Pufferfish | Canvas (Folia) | Paper | Paper | Leaf |
+| **Async pathfinding** | ✅ | — | ✅ | — | — | — | Inherited from Leaf |
+| **Async / multithreaded entity tracker** | ✅ Parallel tracker scans | — | ✅ | — | — | — | — |
+| **Multithreading** | ✅ Parallel worlds, players, sensors (opt-in) | — | — | ✅ Folia regions, lane threads | — | — | — |
+| **Entity culling** | ✅ Raytraced (opt-in) | — | — | — | — | — | — |
+| **Anti-xray** | ✅ Paper's built-in | ✅ Raytraced | Paper's built-in | Paper's built-in | Paper's built-in | Paper's built-in | Paper's built-in |
+| **Packet batching** | ✅ Smart batching | — | — | — | — | — | — |
+| **Spread heavy work across ticks** | ✅ Joins, saves, spawns, lightning | — | — | ✅ Tick budget for chunks | — | — | — |
+| **Live TPS/MSPT tools** | ✅ `/hexa stats`, metrics bar | ✅ Performance diagnosis (Plus) | — | — | — | ✅ Live monitoring | ✅ Dashboard, lag finder |
+| **Toggle each change** | ✅ Every change, in `hexa.yml` | — | — | — | — | ✅ Per-module controls | — |
+| **Plugin compatibility** | Full Paper / Purpur API | "Complete" | Pufferfish API | 114 reviewed plugins (Folia rules) | Paper API | Paper API | Leaf / Paper API |
+| **1.8 combat** | — | Fast crystals | — | — | — | — | ✅ |
+| **Self-updating** | ✅ `/update` from GitHub | — | Via host panel | — | — | — | — |
+| **Published benchmarks** | ✅ **20 TPS at 2,000 players (19.4 ms per tick); 9.4 ms at 1,000; 0.33 ms at 60** | None (testimonials: "over 1000 players") | None ("30% more performance" claim) | None ("no fixed TPS result" promised) | None ("1000+ players in one place" claim) | None | None |
+
+Our numbers come with their test setup (a GravelHost Ryzen 9 5950X, bot players) and the full history is in [Benchmarks](#benchmarks). We'd love to see the paid jars publish theirs.
+
+### Our promise
+
+- **No paywalled features.** Every feature in Hexa is in the free build. There is no "pro" version.
+- **The source stays open.** Every build on the Releases tab is built from this repository by GitHub Actions, in public.
+- **No surprises.** Every change from vanilla behavior has its own on/off switch in `hexa.yml`.
+
+### How you can help
+
+- ⭐ **Star the repository** so other server owners can find it.
+- 🐛 **Report bugs** in [Issues](https://github.com/burnet01/Hexa/issues), with your `/version` output.
+- 📊 **Share a benchmark** from your own hardware and player counts. Real numbers from real servers help everyone.
+- 🔧 **Send a pull request.** See [Contributing](CONTRIBUTING.md).
+- 💬 **Tell a friend** who's fighting lag on their server.
 
 ---
 

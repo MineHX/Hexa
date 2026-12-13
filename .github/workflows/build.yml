@@ -5,6 +5,7 @@ name: Hexa Build
 #   5 releases, and refresh the Maven repository on GitHub Pages.
 # - Pull requests: build only, the jars are attached to the run.
 # - "Run workflow" button: same as a push to main, for a rebuild without a commit.
+# - Pushes that only touch docs, images or bench tooling (see paths-ignore) don't build: they change nothing in the jar.
 #
 # One-time setup: Settings > Pages > Build and deployment > Source: "GitHub Actions".
 # Until then the Maven step is skipped with a warning and the build still passes.
@@ -12,7 +13,25 @@ name: Hexa Build
 on:
   push:
     branches: [ "main" ]
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+      - 'assets/**'
+      - 'bench/**'
+      - 'scripts/**'
+      - 'logs/**'
+      - '.idea/**'
+      - '.gitignore'
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+      - 'assets/**'
+      - 'bench/**'
+      - 'scripts/**'
+      - 'logs/**'
+      - '.idea/**'
+      - '.gitignore'
   workflow_dispatch:
 
 concurrency:
