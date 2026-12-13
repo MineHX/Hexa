@@ -236,9 +236,23 @@ We looked up every paid server jar we could find for Minecraft 1.21.x to 26.x, F
 | **Plugin compatibility** | Full Paper / Purpur API | "Complete" | Pufferfish API | 114 reviewed plugins (Folia rules) | Paper API | Paper API | Leaf / Paper API |
 | **1.8 combat** | — | Fast crystals | — | — | — | — | ✅ |
 | **Self-updating** | ✅ `/update` from GitHub | — | Via host panel | — | — | — | — |
-| **Published benchmarks** | ✅ **20 TPS at 2,000 players (19.4 ms per tick); 9.4 ms at 1,000; 0.33 ms at 60** | None (testimonials: "over 1000 players") | None ("30% more performance" claim) | None ("no fixed TPS result" promised) | None ("1000+ players in one place" claim) | None | None |
+| **Published benchmarks** | ✅ **2,000 in one spot: 19.4 ms, 20 TPS; 1,000 in one spot: 9.4 ms; 60 players: 0.33 ms** | None (testimonials: "over 1000 players") | None ("30% more performance" claim) | Claims 20 TPS with 16 cores split evenly, "4x more ticks per second", a region tick down from 200 ms to 13 ms (no player count given) | None ("1000+ players in one place" claim) | Claims 1,000 spread: 14.6 ms (19.6–20 TPS); 1,000 in a hub: 40 ms (19.6 TPS); 2,000 spread: 29.7 ms; 2,000 in a hub: 34.8 ms, showing only the nearest 16 players | None |
 
-Our numbers come with their test setup (a GravelHost Ryzen 9 5950X, bot players) and the full history is in [Benchmarks](#benchmarks). We'd love to see the paid jars publish theirs.
+Our numbers come with their test setup (a GravelHost Ryzen 9 5950X, bot players) and the full history is in [Benchmarks](#benchmarks). The paid jars' numbers are their own claims, quoted as published; they don't say what hardware they used.
+
+#### The closest head-to-head: NusaSpigot
+
+NusaSpigot is the only paid jar that publishes crowd tests like ours, so here they are together. Lower is better; 50 ms is the limit for 20 TPS.
+
+| Test | Hexa (MSPT) | NusaSpigot (MSPT, claimed) |
+|---|---|---|
+| 1,000 players in one spot / 40×40 hub | **9.4** | 40 (19.6 TPS) |
+| 2,000 players in one spot / 40×40 hub | **19.4** | 34.8 (each player sees only the nearest 16) |
+| 1,000 players spread over 1,000×1,000 | not tested yet | 14.6 |
+| 2,000 players spread over 1,000×1,000 | not tested yet | 29.7 |
+
+Grain of salt: different hardware, different bots, and NusaSpigot's 2,000-player hub only sends each player their 16 nearest neighbours, while Hexa's test checked that every player saw all 1,999 others in the right place. We haven't run a spread-out test at these counts yet, so those rows are theirs alone for now.
+
 
 ### So why does anyone buy them?
 
