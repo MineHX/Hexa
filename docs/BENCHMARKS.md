@@ -16,6 +16,7 @@ Host: a [GravelHost](https://gravelhost.com) **Premium** plan in Dallas with 10 
 |---|---:|---|
 | 60 players: 21 AFK, 33 walking, 6 fighting | **0.33** | p99 0.71 to 0.88; was 1.18 at the start of this round (p93) |
 | 2,000 players in one spot (p108) | **19.4** | p50 17.5, p95 32.3; 0 wrong positions of 3,992,324 player pairs |
+| 3,000 players spread over 1,000×1,000 (p114) | **29.6** | p95 about 46 to 56; 0 wrong positions of 2,545,048 tracked pairs |
 | 2,000 players spread over 1,000×1,000 (p114) | **17.4** | p95 about 31; 0 wrong positions of 1,166,876 tracked pairs |
 | 1,000 players spread over 1,000×1,000 (p114) | **6.9** | p95 about 10; 0 wrong positions |
 | 1,000 players in one spot (p83) | **9.4** | opt-in parallel player ticks on 16 threads; 12.9 on one |

@@ -22,7 +22,7 @@ Built to hold big crowds at low tick times. Free and open source, forever.
 
 <table>
   <tr>
-    <td align="center" width="25%"><h2>2,000</h2><sub>players at 20 TPS</sub></td>
+    <td align="center" width="25%"><h2>3,000</h2><sub>players at 20 TPS</sub></td>
     <td align="center" width="25%"><h2>6.9 ms</h2><sub>per tick, 1,000 players spread out</sub></td>
     <td align="center" width="25%"><h2>0.33 ms</h2><sub>per tick, 60 players</sub></td>
     <td align="center" width="25%"><h2>$0</h2><sub>no paid tier, ever</sub></td>
@@ -68,6 +68,7 @@ Every run held **20 TPS** with no kicks. GravelHost Premium plan in Dallas, Ryze
 | 1,000 players in one spot | **9.4** |
 | 2,000 players spread over 1,000×1,000 | **17.4** |
 | 2,000 players in one spot | **19.4** |
+| 3,000 players spread over 1,000×1,000 | **29.6** |
 
 <sub>MSPT is milliseconds per tick; under 50 ms holds 20 TPS. Full methodology and 114 builds of progress in <b><a href="docs/BENCHMARKS.md">Benchmarks</a></b>. Will it run on your machine? See <b><a href="docs/HARDWARE.md">Hardware</a></b>.</sub>
 

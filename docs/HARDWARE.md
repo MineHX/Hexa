@@ -19,11 +19,11 @@ The player counts below leave **about half of every tick free for your plugins**
 | **2,500 to 3,000+ players** | Ryzen 9 5950X, Ryzen 7000 / 9000, Intel 14th gen<br><sub>3,400+</sub> | 16+, for parallel player ticks | 16 GB+ |
 
 > [!NOTE]
-> Our own Ryzen 9 5950X held **2,000 players at 17.4 ms per tick**, about a third of the 50 ms limit. That leaves plenty of room for more players and for plugins on top. We've tested up to 2,000; the bigger counts here are estimates from those results.
+> Our own Ryzen 9 5950X held **3,000 players at 29.6 ms per tick** and stayed at 20 TPS, with 2,000 at 17.4 ms. The estimates below predicted 29.8 ms for 3,000 before we ran it, so they hold up. Counts above 3,000 are still estimates.
 
 ## How your CPU compares
 
-Estimates, not measurements: each CPU is scaled from our measured 5950X results by its [PassMark](https://www.cpubenchmark.net) single-thread rating, using 1,000 and 2,000 players spread over a 1,000×1,000 area. The last column is how many players fit while keeping the tick under 25 ms, half of the 50 ms limit, so plugins get the other half.
+Estimates, not measurements: each CPU is scaled from our measured 5950X results by its [PassMark](https://www.cpubenchmark.net) single-thread rating, using 1,000 and 2,000 players spread over a 1,000×1,000 area, and checked against a real 3,000-player run. The last column is how many players fit while keeping the tick under 25 ms, half of the 50 ms limit, so plugins get the other half.
 
 | CPU | Single-thread | 1,000 players<br><sub>est. MSPT</sub> | 2,000 players<br><sub>est. MSPT</sub> | Players with room for plugins<br><sub>estimate</sub> |
 |:---|---:|---:|---:|---:|

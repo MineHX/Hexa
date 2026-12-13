@@ -41,6 +41,14 @@ It never worked. No matter what we did, the server crashed. Partly because crack
 - **Fixes wait in line.** A jar that updates once a month means your bug waits a month behind everyone else's.
 - **The price adds up.** Per-version licenses, monthly "plus" tiers and IP limits turn a $70 jar into hundreds a year.
 
+## Why bother, in 2026?
+
+We know Minecraft isn't in its golden age anymore. The days of **2,000 to 4,000 players on a single Factions server** and **nearly 60,000 on Hypixel** are behind us. A lot of the old-school Factions and HCF veterans have moved on: some are working on other projects, some only pick the game up once in a while, and some don't play at all. A few of us on this team are in that last group, too.
+
+That was a hard reality to face while building this jar. We built it anyway, **out of love for the community** that raised us.
+
+Think of it like Arcane coming back, just without crate keys, vkits and ranks being pushed down your throat. No store, no upsell. Just the server software we always wished we had, for whoever's still out here running servers.
+
 All we ever wanted was a Minecraft server that didn't run like crap and didn't cost north of $350 for something simple. So we built the thing we wished existed, measured every change, and now it's yours too.
 
 ## It's the right thing to do (and the license agrees)
