@@ -16,7 +16,7 @@
  
  /**
   * bStats collects some data for plugin authors.
-@@ -593,81 +_,26 @@
+@@ -593,81 +_,22 @@
              boolean logFailedRequests = config.getBoolean("logFailedRequests", false);
              // Only start Metrics, if it's enabled in the config
              if (config.getBoolean("enabled", true)) {
@@ -30,8 +30,6 @@
 +
 +                // Hexa start - connect bStats (bstats.org id 36037, registered as "hexa-paper")
 +                Metrics metrics = new Metrics("hexa-paper", serverUUID, logFailedRequests, Bukkit.getLogger());
-+
-+                metrics.addCustomChart(new Metrics.SimplePie("minecraft_version", Bukkit::getMinecraftVersion));
  
                  metrics.addCustomChart(new Metrics.SingleLineChart("players", () -> Bukkit.getOnlinePlayers().size()));
 -                metrics.addCustomChart(new Metrics.SimplePie("online_mode", () -> Bukkit.getOnlineMode() ? "online" : (io.papermc.paper.configuration.GlobalConfiguration.get().proxies.isProxyOnlineMode() ? "bungee" : "offline"))); // Purpur - Purpur config files
@@ -106,8 +104,6 @@
 +                        () -> (int) Math.abs((com.minehx.hexa.metrics.Metrics.logicalCounter.get())
 +                                - Math.abs(com.minehx.hexa.metrics.Metrics.physicalCounter.get()))
 +                ));
-+
-+                metrics.addCustomChart(new Metrics.SimplePie("platform", () -> "Hexa"));
 +
 +                final String paperVersion = DedicatedServer.getServer().name();
 +
