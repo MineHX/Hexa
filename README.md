@@ -16,6 +16,7 @@ Built to hold big crowds at low tick times. Free and open source, forever.
 **[Benchmarks](docs/BENCHMARKS.md)** &nbsp;·&nbsp;
 **[Hardware](docs/HARDWARE.md)** &nbsp;·&nbsp;
 **[vs. Paid Jars](docs/PAID-JARS.md)** &nbsp;·&nbsp;
+**[Minestom](docs/MINESTOM.md)** &nbsp;·&nbsp;
 **[Why Free?](docs/WHY-FREE.md)**
 
 <br>

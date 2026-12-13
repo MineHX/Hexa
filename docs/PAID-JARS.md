@@ -1,6 +1,6 @@
 <div align="center">
 
-<sub><a href="../README.md">Hexa</a> &nbsp;·&nbsp; <a href="BENCHMARKS.md">Benchmarks</a> &nbsp;·&nbsp; <a href="HARDWARE.md">Hardware</a> &nbsp;·&nbsp; <b>vs. Paid Jars</b> &nbsp;·&nbsp; <a href="WHY-FREE.md">Why Free?</a></sub>
+<sub><a href="../README.md">Hexa</a> &nbsp;·&nbsp; <a href="BENCHMARKS.md">Benchmarks</a> &nbsp;·&nbsp; <a href="HARDWARE.md">Hardware</a> &nbsp;·&nbsp; <b>vs. Paid Jars</b> &nbsp;·&nbsp; <a href="MINESTOM.md">Minestom</a> &nbsp;·&nbsp; <a href="WHY-FREE.md">Why Free?</a></sub>
 
 # Hexa vs. the Paid Jars
 
@@ -43,7 +43,7 @@ Every paid jar we could find for Minecraft 1.21.x to 26.x, Folia forks included,
 | Packet batching | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ≈ |
 | Spread heavy work | ✅ | ❔ | ❔ | ✅ | ❔ | ❔ | ❔ | ≈ |
 | Combat | ✅ | ✅ | ❔ | ❔ | ❔ | ❔ | ✅ | ≈ |
-| TNT / explosions | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ |
+| TNT / explosions | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ |
 | Redstone | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ≈ |
 | Falling blocks | ➖ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ |
 | Hoppers & block entities | ✅ | ❔ | ❔ | ✅ | ❔ | ❔ | ❔ | ≈ |
@@ -75,7 +75,7 @@ Click a jar to see exactly what each cell above stands for, in their words.
 - **Toggle every change:** Every change, in `hexa.yml`
 - **Plugin compatibility:** Full Paper / Purpur API
 - **Combat:** Hit and damage packets skip batching and go out at once; cheaper swing checks
-- **TNT / explosions:** TNT merging; a chunk with 512+ block changes in one tick gets one chunk resend instead of hundreds of block packets
+- **TNT / explosions:** Half done. TNT merging came from an upstream patch and we've tweaked it, and a chunk with 512+ block changes in one tick gets one resend instead of hundreds of block packets. Nowhere near a fully optimized cannon setup yet
 - **Redstone:** Paper's Alternate Current option (no Hexa patch yet)
 - **Falling blocks:** Nothing extra yet
 - **Hoppers & block entities:** Furnaces, smokers, blast furnaces, brewing stands and campfires skip their ticks while not in use; compact ticker lists
@@ -233,50 +233,19 @@ Which jar fits which kind of server, going by what each one is built for and wha
 | **Gens / Tycoon** | Thousands of block entities and item drops | **UniverseSpigot** › Hexa › TequilaSpigot |
 | **BoxPvP** | Hundreds of players in a small box | **UniverseSpigot** › Hexa (hub mode, crowd tracking) › EfficiencySpigot |
 | **KitPvP / FFA** | Hits and knockback sent instantly | **UniverseSpigot** › Hexa › Cosmos |
-| **Practice / Duels** | Combat feel, with 1.8 or modern 1.21 combat | **Cosmos** (1.8 combat) › TequilaSpigot (configurable knockback) › UniverseSpigot (1.21 combat) › Hexa (1.21 combat) · ⭐ *Minestom* (cheapest instances) |
+| **Practice / Duels** | Combat feel, with 1.8 or modern 1.21 combat | **Cosmos** (1.8 combat) › TequilaSpigot (configurable knockback) › UniverseSpigot (1.21 combat) › Hexa (1.21 combat) · ⭐ *[Minestom](MINESTOM.md)* (cheapest instances) |
 | **Crystal PvP** | Fast end crystals | **UniverseSpigot** (fast crystals) |
-| **Hubs / Lobbies** | Huge crowds standing in one place | ⭐ **Minestom** (a lobby is simple to build, and with enough network it could hold 10,000 players) › UniverseSpigot › Hexa (hub mode) › NusaSpigot (hub mode) › EfficiencySpigot |
-| **Events / Tournaments** | Mass joins and quits, one crowded spot | **UniverseSpigot** › Hexa (spread joins and quits, lag shield) › EfficiencySpigot · ⭐ *Minestom* (cheapest instances) |
-| **Minigames (BedWars, SkyWars, Build Battle)** | Many small worlds, fast resets | **UniverseSpigot** › Hexa (parallel world ticking) · ⭐ *Minestom* (cheapest instances) |
+| **Hubs / Lobbies** | Huge crowds standing in one place | ⭐ **[Minestom](MINESTOM.md)** (a lobby is simple to build, and with enough network it could hold 10,000 players) › UniverseSpigot › Hexa (hub mode) › NusaSpigot (hub mode) › EfficiencySpigot |
+| **Events / Tournaments** | Mass joins and quits, one crowded spot | **UniverseSpigot** › Hexa (spread joins and quits, lag shield) › EfficiencySpigot · ⭐ *[Minestom](MINESTOM.md)* (cheapest instances) |
+| **Minigames (BedWars, SkyWars, Build Battle)** | Many small worlds, fast resets | **UniverseSpigot** › Hexa (parallel world ticking) · ⭐ *[Minestom](MINESTOM.md)* (cheapest instances) |
 | **Earth / Towny / Nations** | A huge world with players spread far apart | **FlameMC** (Folia regions) › UniverseSpigot › Hexa (cheap spread-out players) |
 | **Anarchy** | Endless new chunks, no resets | **FlameMC** › UniverseSpigot › Hexa |
 | **Creative / Plots** | Lots of loaded chunks, WorldEdit | **UniverseSpigot** › Hexa › TequilaSpigot (WorldEdit/FAWE crash fixes) |
-| **Parkour / Adventure maps** | Few players, low tick time | Any of them · ⭐ *Minestom* (cheap instances) |
+| **Parkour / Adventure maps** | Few players, low tick time | Any of them · ⭐ *[Minestom](MINESTOM.md)* (cheap instances) |
 | **Modded-style RPG / MMO** | Many custom mobs, plugin-heavy | **UniverseSpigot** › Hexa › Pufferfish+ (async pathfinding) |
 
-**About Minestom.** [Minestom](https://github.com/Minestom/Minestom) is not a server jar like the others on this page. It's a free, open-source library for writing your own Minecraft server in Java code. Because it starts with nothing, each instance is incredibly cheap. Some minigame networks choose it for their game servers, though it's rarely the first pick. Where it really shines is custom-made projects: things that couldn't be done on Spigot at all, and mainly Hypixel-style networks, where it runs a lot smoother. Done well, it scales to **very large** servers, think 5,000 players on one server at around 10 ms per tick. Yes, really. 😭
-
-**Please read this carefully before choosing Minestom.** When we say it starts with nothing, we mean *nothing*. Out of the box, a Minestom server has:
-
-- **No terrain.** No world generation, no caves, no biomes, no trees. The flat world in Minestom's own getting-started guide is the "default", and even that is a few lines of code you write. Anything else, you load or generate yourself.
-- **Worlds don't save.** Unless you write the saving and loading, everything is gone when the server stops.
-- **No PvP.** No hit detection, no damage, no knockback, no armor, no death. **No enchantments register**: Sharpness, Protection and the rest do nothing until you code them.
-- **No mobs that act like mobs.** Minestom gives you the building blocks for AI, but no zombie knows how to be a zombie, nothing spawns on its own, and no animal breeds. Use a spawn egg and **nothing spawns**.
-- **No item dropping.** Break a block and nothing drops. Press Q and nothing happens.
-- **No commands.** Not `/gamemode`, not `/tp`, not `/give`. Every command is one you write.
-- **No survival gameplay.** No crafting, no furnaces, no redstone, no hunger, no inventories that work like vanilla.
-
-Every single one of those is something you write yourself, in code. There is a real community behind Minestom, and there are libraries to help you get started, like ones for PvP or world loading. But for your exact use case, unless someone has already built it, shown it off and open-sourced it, **you're on your own**: you put the pieces together and you keep them working.
-
-*Everything you thought was Minecraft was a lie. That was Spigot building it for you. This is Minestom.*
-
-**YOU'D BE BUILDING MINECRAFT BY HAND, FROM SCRATCH.**
-
-**How long would it take?** Rough guesses, from our own attempts:
-
-| Project | Time on Minestom |
-|---|---|
-| A practice server, arena PvP or one simple minigame | The shortest. Weeks, not months |
-| A polished minigame network | Months |
-| A Factions server that actually feels right | Many months |
-| A UHC server | A **very** long time. You need survival worldgen, mobs, crafting, enchanting, PvP and more, all by hand. **At that point, just use a fork of Paper.** |
-
-We say this from experience. We tried building three separate Minestom servers and polishing them, and we got this Paper fork fast and stable **a lot** quicker, and better, than any of them. That's not meant to scare anyone off learning Minestom: it's a great project, and building a server from nothing teaches you more about Minecraft than anything else. Just go in knowing what you're signing up for.
-
-> [!WARNING]
-> **Minestom does not support Bukkit, Spigot or Paper plugins, and it does not support modern anticheats.** Anticheats are the main concern: there's no Grim, Vulcan or anything like them to drop in, so you either write your own or go without.
->
-> For anything survival-like (SMP, Factions, Skyblock and so on) that means rebuilding the whole game. It's possible, but it's a LOT of work. It's a job for a **team of developers**, not a weekend: expect a couple of weeks to months of work, even with AI writing the code for you.
+> [!TIP]
+> Building something custom, like a lobby, practice server or minigame? It might not need a Paper fork at all. See **[Minestom](MINESTOM.md)**, and read the warnings first.
 
 ## Are paid jars actually worth it?
 
