@@ -216,33 +216,33 @@ We couldn't sell it as a closed jar even if we wanted to. Hexa is built on Paper
 
 ### Hexa vs. the paid jars, side by side
 
-We looked up every paid server jar we could find for Minecraft 1.21.x to 26.x, Folia forks included. Everything below comes from each product's own website or marketplace listing as of December 2026. Prices change often and many were on sale. **✅ means it's stated on their website, listing or shipped config; ❔ means they don't say either way**, not that it's missing. Every Paper-based jar has `/tps` and the bundled spark profiler.
+We looked up every paid server jar we could find for Minecraft 1.21.x to 26.x, Folia forks included, like TequilaSpigot by Kore Development ([mckore.com](https://mckore.com)). Everything below comes from each product's own website or marketplace listing as of December 2026. Prices change often and many were on sale. **✅ means it's stated on their website, listing or shipped config; ❔ means they don't say either way**, not that it's missing. Every Paper-based jar has `/tps` and the bundled spark profiler.
 
-| | **Hexa** | UniverseSpigot | Pufferfish+ | FlameMC | EfficiencySpigot | NusaSpigot | Cosmos |
-|---|---|---|---|---|---|---|---|
-| **Price** | **Free** | $70 **per major Minecraft version** (1.21.11 and 26.2 = $140); "Plus" $60/month on top; PayPal or crypto | Only with Pufferfish Host plans | $35.99 (sale, from $59.99) | $48.50 (sale, from $97) | $21.99 (sale, from $39.99) | $47.97 |
-| **License** | GPLv3, forever, unlimited servers | Up to 6 server IPs per major version; no trials; buy through a Discord ticket | Hosting customers only | 12-month or permanent | Paid license | Paid license | Paid license |
-| **Source code** | ✅ Open | ❌ Closed (decompiling prohibited) | ❌ Private fork | ❔ | ❔ | ❔ | ❔ |
-| **Refunds** | Nothing to refund | ❌ No refunds | 24 hours (hosting) | ❔ | ❔ | ❔ | ❔ |
-| **Minecraft version** | 1.21.11 | 1.20.1, 1.20.2, 1.20.4, 1.20.6, 1.21.1, 1.21.3, 1.21.4, 1.21.7, 1.21.8, 1.21.10, 1.21.11, 26.1.2, 26.2 | ❔ | 26.3 | 1.21.11, 26.3 | 1.21.11, 26.1.2, 26.2 | 1.21 to 26.x |
-| **Based on** | Purpur | Paper, with some Pufferfish features | Pufferfish | Canvas (Folia) | Paper | Paper | Leaf |
-| **Async pathfinding** | ✅ | ❔ | ✅ | Opt-in (`async-pathing`, needs `frozen-phase`) | ❔ | ❔ | Inherited from Leaf |
-| **Async / multithreaded entity tracker** | ✅ Parallel tracker scans | ❔ | ✅ | ❔ | ❔ | ❔ | ❔ |
-| **Multithreading** | ✅ Parallel worlds, players, sensors (opt-in) | ❔ | ❔ | ✅ Folia regions + lane threads for heavy chunks (on) | ❔ | ❔ | ❔ |
-| **Entity culling** | ✅ Raytraced (opt-in) | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
-| **Anti-xray** | ✅ Paper's built-in | ✅ Raytraced | Paper's built-in | Paper's built-in | Paper's built-in | Paper's built-in | Paper's built-in |
-| **Packet batching** | ✅ Smart batching | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
-| **Spread heavy work across ticks** | ✅ Joins, saves, spawns, lightning | ❔ | ❔ | ✅ Per-tick chunk budget skips over-budget chunks (on) | ❔ | ❔ | ❔ |
-| **TPS / MSPT tools** | ✅ `/tps`, spark, Purpur's `/tpsbar`, plus `/hexa bar` and `/hexa stats` | `/tps`, spark; free spark-based estimate of your gains via a ticket before buying; performance diagnosis (Plus) | `/tps`, spark | `/tps`, spark; thread census report, `/canvas chunkthreads status` | `/tps`, spark | `/tps`, spark; live monitoring | `/tps`, spark; dashboard, lag finder |
-| **Toggle each change** | ✅ Every change, in `hexa.yml` | ❔ | ❔ | ✅ Per-module config with kill switches | ❔ | ✅ Per-module controls | ❔ |
-| **Plugin compatibility** | Full Paper / Purpur API | Paper API; known incompatible: MiniaturePets, ClassGraph, Java agents | Pufferfish API | 114 reviewed plugins (Folia rules) | Paper API | Paper API | Leaf / Paper API |
-| **Combat** | ✅ Hit and damage packets skip batching and go out at once; cheaper swing checks | ✅ Fast crystals | ❔ | ❔ | ❔ | ❔ | ✅ 1.8 combat |
-| **TNT / explosions** | ✅ TNT merging; a chunk with 512+ block changes in one tick gets one chunk resend instead of hundreds of block packets | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
-| **Redstone** | Paper's Alternate Current option (no Hexa patch yet) | Paper's option | Paper's option | Paper's option | Paper's option | Paper's option | Paper's option |
-| **Falling blocks (sand, gravel)** | Nothing extra yet | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
-| **Hoppers & block entities** | ✅ Furnaces, smokers, blast furnaces, brewing stands and campfires skip their ticks while not in use; compact ticker lists | ❔ | ❔ | ✅ Furnaces, brewing stands and spawners in heavy chunks tick on lane threads (hoppers stay on the region thread) | ❔ | ❔ | ❔ |
-| **Self-updating** | ✅ `/update` from GitHub | ❔ | Via host panel | ❔ | ❔ | ❔ | ❔ |
-| **Published benchmarks** | ✅ **2,000 spread: 17.4 ms; 2,000 in one spot: 19.4 ms; 1,000 spread: 6.9 ms; 1,000 in one spot: 9.4 ms; 60 players: 0.33 ms (all 20 TPS)** | None published. We've seen its performance first-hand: it handles about 2,000 players pretty easily | None ("30% more performance" claim) | Claims 1,000 players at 20 TPS with the load split evenly over 16 cores at about 26% use each, "4x more ticks per second", a region tick down from 200 ms to 13 ms | None ("1000+ players in one place" claim) | Claims 1,000 spread: 14.6 ms (19.6–20 TPS); 1,000 in a hub: 40 ms (19.6 TPS); 2,000 spread: 29.7 ms; 2,000 in a hub: 34.8 ms, showing only the nearest 16 players | None |
+| | **Hexa** | UniverseSpigot | Pufferfish+ | FlameMC | EfficiencySpigot | NusaSpigot | Cosmos | TequilaSpigot |
+|---|---|---|---|---|---|---|---|---|
+| **Price** | **Free** | $70 **per major Minecraft version** (1.21.11 and 26.2 = $140); "Plus" $60/month on top; PayPal or crypto | Only with Pufferfish Host plans | $35.99 (sale, from $59.99) | $48.50 (sale, from $97) | $21.99 (sale, from $39.99) | $47.97 | $300 |
+| **License** | GPLv3, forever, unlimited servers | Up to 6 server IPs per major version; no trials; buy through a Discord ticket | Hosting customers only | 12-month or permanent | Paid license | Paid license | Paid license | Paid license; 24-hour trial |
+| **Source code** | ✅ Open | ❌ Closed (decompiling prohibited) | ❌ Private fork | ❔ | ❔ | ❔ | ❔ | ❔ |
+| **Refunds** | Nothing to refund | ❌ No refunds | 24 hours (hosting) | ❔ | ❔ | ❔ | ❔ | ❔ |
+| **Minecraft version** | 1.21.11 | 1.20.1, 1.20.2, 1.20.4, 1.20.6, 1.21.1, 1.21.3, 1.21.4, 1.21.7, 1.21.8, 1.21.10, 1.21.11, 26.1.2, 26.2 | ❔ | 26.3 | 1.21.11, 26.3 | 1.21.11, 26.1.2, 26.2 | 1.21 to 26.x | 1.20, 1.21.11, 26.2, 26.3 |
+| **Based on** | Purpur | Paper, with some Pufferfish features | Pufferfish | Canvas (Folia) | Paper | Paper | Leaf | Spigot |
+| **Async pathfinding** | ✅ | ❔ | ✅ | Opt-in (`async-pathing`, needs `frozen-phase`) | ❔ | ❔ | Inherited from Leaf | ❔ |
+| **Async / multithreaded entity tracker** | ✅ Parallel tracker scans | ❔ | ✅ | ❔ | ❔ | ❔ | ❔ | ✅ Async entity tracking |
+| **Multithreading** | ✅ Parallel worlds, players, sensors (opt-in) | ❔ | ❔ | ✅ Folia regions + lane threads for heavy chunks (on) | ❔ | ❔ | ❔ | ❔ |
+| **Entity culling** | ✅ Raytraced (opt-in) | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
+| **Anti-xray** | ✅ Paper's built-in | ✅ Raytraced | Paper's built-in | Paper's built-in | Paper's built-in | Paper's built-in | Paper's built-in | ❔ |
+| **Packet batching** | ✅ Smart batching | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
+| **Spread heavy work across ticks** | ✅ Joins, saves, spawns, lightning | ❔ | ❔ | ✅ Per-tick chunk budget skips over-budget chunks (on) | ❔ | ❔ | ❔ | ❔ |
+| **TPS / MSPT tools** | ✅ `/tps`, spark, Purpur's `/tpsbar`, plus `/hexa bar` and `/hexa stats` | `/tps`, spark; free spark-based estimate of your gains via a ticket before buying; performance diagnosis (Plus) | `/tps`, spark | `/tps`, spark; thread census report, `/canvas chunkthreads status` | `/tps`, spark | `/tps`, spark; live monitoring | `/tps`, spark; dashboard, lag finder | `/tps` |
+| **Toggle each change** | ✅ Every change, in `hexa.yml` | ❔ | ❔ | ✅ Per-module config with kill switches | ❔ | ✅ Per-module controls | ❔ | Cannon mechanics switchable between 1.8 and 1.20 |
+| **Plugin compatibility** | Full Paper / Purpur API | Paper API; known incompatible: MiniaturePets, ClassGraph, Java agents | Pufferfish API | 114 reviewed plugins (Folia rules) | Paper API | Paper API | Leaf / Paper API | Spigot API |
+| **Combat** | ✅ Hit and damage packets skip batching and go out at once; cheaper swing checks | ✅ Fast crystals | ❔ | ❔ | ❔ | ❔ | ✅ 1.8 combat | ❔ |
+| **TNT / explosions** | ✅ TNT merging; a chunk with 512+ block changes in one tick gets one chunk resend instead of hundreds of block packets | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ Optimized TNT (WineSpigot techniques), optimized obsidian destroyer, 1.8 or 1.20 cannons |
+| **Redstone** | Paper's Alternate Current option (no Hexa patch yet) | Paper's option | Paper's option | Paper's option | Paper's option | Paper's option | Paper's option | ❔ |
+| **Falling blocks (sand, gravel)** | Nothing extra yet | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ Optimized sand (WineSpigot techniques) |
+| **Hoppers & block entities** | ✅ Furnaces, smokers, blast furnaces, brewing stands and campfires skip their ticks while not in use; compact ticker lists | ❔ | ❔ | ✅ Furnaces, brewing stands and spawners in heavy chunks tick on lane threads (hoppers stay on the region thread) | ❔ | ❔ | ❔ | ❔ |
+| **Self-updating** | ✅ `/update` from GitHub | ❔ | Via host panel | ❔ | ❔ | ❔ | ❔ | ❔ |
+| **Published benchmarks** | ✅ **2,000 spread: 17.4 ms; 2,000 in one spot: 19.4 ms; 1,000 spread: 6.9 ms; 1,000 in one spot: 9.4 ms; 60 players: 0.33 ms (all 20 TPS)** | None published. We've seen its performance first-hand: it handles about 2,000 players pretty easily | None ("30% more performance" claim) | Claims 1,000 players at 20 TPS with the load split evenly over 16 cores at about 26% use each, "4x more ticks per second", a region tick down from 200 ms to 13 ms | None ("1000+ players in one place" claim) | Claims 1,000 spread: 14.6 ms (19.6–20 TPS); 1,000 in a hub: 40 ms (19.6 TPS); 2,000 spread: 29.7 ms; 2,000 in a hub: 34.8 ms, showing only the nearest 16 players | None | None (points to reviews and vouches) |
 
 Our numbers come with their test setup (a GravelHost Premium plan in Dallas, Ryzen 9 5950X, 10 GB of RAM, bot players) and the full history is in [Benchmarks](#benchmarks). The paid jars' numbers are their own claims, quoted as published; they don't say what hardware they used.
 
@@ -271,6 +271,39 @@ To be fair, people pay for these jars for real reasons:
 - **"Paid must be better."** Sometimes it is. Often it's the same free upstream with a price tag.
 
 Hexa's answer to the first two: open an [issue](https://github.com/burnet01/Hexa/issues) and we'll help, and every optimization we think is important is already turned on by default.
+
+### Are paid jars actually worth it?
+
+Honestly? **Sometimes, yes.** A good paid jar is real work by people who know what they're doing, and you're paying for their time, their support and their testing.
+
+**UniverseSpigot** is the best example we know. We've seen it first-hand: it handles around 2,000 players with ease, and it's the jar we measured ourselves against from day one. If you can afford it and you want someone on call, it's a fair buy.
+
+**Paid is worth it when:**
+
+- You run a big network and a bad night costs you more than the license does.
+- You don't have a developer on staff and want someone to message when something breaks.
+- You need a niche feature the free jars don't have, like fast crystals, 1.8 combat or switchable cannon mechanics.
+- You want the jar tuned for you, not a config to read.
+
+**Free is enough when:**
+
+- You run a small or mid-size server. Hexa, Paper and Purpur all hold 20 TPS well past where most servers ever get.
+- You're comfortable reading a config file, or opening an issue and asking.
+- You want to see the source, change it, or fix it yourself when something breaks.
+- You'd rather spend the money on better hardware. A faster CPU helps every jar, paid or free.
+
+**Before you buy any paid jar, ask:**
+
+- **Can I see numbers?** Ask for MSPT under a player count like yours, or a spark profile. TPS alone tells you little, since every jar reads 20 until it falls over.
+- **Is there a trial?** Some offer one (TequilaSpigot has 24 hours), some don't (UniverseSpigot).
+- **What's the refund policy?** Several have none at all.
+- **How is it licensed?** Look for per-version pricing, IP limits and whether updates to the next Minecraft version cost extra.
+- **Do my plugins work?** Ask for their list of known incompatibilities.
+
+**What we learned from them:**
+
+Paid jars showed us what was possible. UniverseSpigot proved a single server can hold thousands of players smoothly, and that gave us a bar to chase. The Folia-based jars showed how far threading can go, and the factions jars showed that TNT, sand and cannons deserve their own work. Hexa wouldn't be what it is without people setting that bar first. Thank you.
+
 
 #### I-it's not like we wanted to beat UniverseSpigot or anything!
 
