@@ -72,6 +72,11 @@ xychart-beta
 > [!NOTE]
 > Bots are not real players, and most runs have no plugins listening to events. Real servers will see higher numbers.
 
+> [!IMPORTANT]
+> **The bots ran on the same server as Hexa for every result here.** Our bench plugin starts them on the machine itself and pins them to the last third of its cores. They share the CPU's cache and memory with the server and can slow it a little, but they also skip a real network, so treat these numbers as a close guide, not an exact match for your setup.
+>
+> **We're building a standalone bot client** that runs on its own machine, isn't started by a plugin, and connects over a real network, so future results measure the server alone.
+
 
 - Players are lightweight bots on the same machine, at simulation distance 6. Runs last 60 to 120 seconds, with a Java Flight Recorder profile of every run.
 - After each run the bots check that everyone sees everyone else in the right place ("wrong positions").

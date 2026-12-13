@@ -40,6 +40,11 @@ We rented nine cloud servers on AWS and ran the exact same test on every one: th
 
 <sub>Milliseconds per tick (MSPT), lower is better; under 50 is a steady 20 TPS. The last column is the most players that keep the tick under 25 ms, leaving half for plugins. "3,000+" means it still had room at 3,000, the most we tested. Clocks are the sustained speeds AWS lists, and the 5950X's is its boost clock. Tested December 2026 on Amazon Corretto 25 with a 10 GB heap. The bots ran on the same machine, pinned to the last third of its cores, so the server had about two thirds of the vCPU listed.</sub>
 
+> [!IMPORTANT]
+> **The bots ran on the same server as Hexa for every result in this table, including the GravelHost one.** Our bench plugin starts them on the machine itself and pins them to the last third of its cores. They share the CPU's cache and memory with the server and can slow it a little, but they also skip a real network, so treat these numbers as a close guide, not an exact match for your setup.
+>
+> **We're building a standalone bot client** that runs on its own machine, isn't started by a plugin, and connects over a real network, so future results measure the server alone.
+
 **What we learned:**
 
 - **A newer core beats a higher clock.** At the same 4.5 GHz, the Zen 5 c8a ran 3,000 players in less than half the time of the Cascade Lake m5zn. The CPU's generation matters more than the GHz on the box.
