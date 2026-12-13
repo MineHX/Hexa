@@ -150,6 +150,7 @@ public class ConfigManager {
     public static boolean fastSnbtParse = true;
     public static boolean fastSnbtWrite = true;
     public static boolean sharePaletteFactory = true;
+    public static boolean skipUnheardPhysicsEvents = true;
     public static boolean restTicks = true;
     public static boolean boundViewerGroups = true;
     public static boolean reusePairingAttributes = true;
@@ -584,6 +585,9 @@ public class ConfigManager {
                     .validateType(Boolean.class)
                     .get();
             fastSnbtWrite = new Setting<>(config, "performance.snbt.fast-write", true)
+                    .validateType(Boolean.class)
+                    .get();
+            skipUnheardPhysicsEvents = new Setting<>(config, "performance.block-updates.skip-unheard-physics-events", true)
                     .validateType(Boolean.class)
                     .get();
             groupTurns = new Setting<>(config, "performance.group-turns", true)
@@ -1154,6 +1158,13 @@ public class ConfigManager {
                 fast-parse: true
                 # Decide whether a key needs quotes without a regex. Same output.
                 fast-write: true
+
+              # Block updates.
+              block-updates:
+                # Don't build a BlockPhysicsEvent for every neighbour update when no plugin listens for it (Paper
+                # already skips it in other places). Large block placements by plugins, explosions and redstone get
+                # cheaper. Plugins that listen still get every event.
+                skip-unheard-physics-events: true
             
               # Chunk sending.
               chunk-loading:
