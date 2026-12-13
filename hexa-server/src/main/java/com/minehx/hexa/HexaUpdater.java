@@ -40,7 +40,7 @@ public final class HexaUpdater {
     private static final Logger LOGGER = LogUtils.getClassLogger();
 
     // GitHub redirects these URLs if the repository moves to another owner.
-    public static final String REPOSITORY = "burnet01/Hexa";
+    public static final String REPOSITORY = "MineHX/Hexa";
     public static final String DOWNLOAD_PAGE = "https://github.com/" + REPOSITORY + "/releases/latest";
     private static final String RELEASES_API = "https://api.github.com/repos/" + REPOSITORY + "/releases?per_page=50";
     private static final Pattern TAG = Pattern.compile("^(.+)-b(\\d+)$");

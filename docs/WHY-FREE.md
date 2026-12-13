@@ -88,7 +88,7 @@ That money is real. For a lot of servers it's months of hosting, a better CPU pl
 
 Free isn't magic, and we'd rather tell you up front:
 
-- **No one-on-one support line.** Help comes through [Issues](https://github.com/burnet01/Hexa/issues) from us and the community, not a private ticket with a guaranteed reply time.
+- **No one-on-one support line.** Help comes through [Issues](https://github.com/MineHX/Hexa/issues) from us and the community, not a private ticket with a guaranteed reply time.
 - **No niche PvP extras yet.** Fast crystals, 1.8 combat and cannon modes are things some paid jars have and we don't.
 - **You read the config.** Every optimization we think matters is on by default, but tuning the rest is on you.
 
@@ -114,7 +114,7 @@ If any of those are deal-breakers, a good paid jar might be worth it. We wrote a
 ## How you can help
 
 - ⭐ **Star the repository** so other server owners can find it.
-- 🐛 **Report bugs** in [Issues](https://github.com/burnet01/Hexa/issues), with your `/version` output.
+- 🐛 **Report bugs** in [Issues](https://github.com/MineHX/Hexa/issues), with your `/version` output.
 - 📊 **Share a benchmark** from your own hardware and player counts. Real numbers from real servers help everyone.
 - 🔧 **Send a pull request.** See [Contributing](../CONTRIBUTING.md).
 - 💬 **Tell a friend** who's fighting lag on their server.

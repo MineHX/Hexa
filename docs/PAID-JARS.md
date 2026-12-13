@@ -259,7 +259,7 @@ Honestly? **Sometimes, yes.** A good paid jar is real work by people who know wh
 - **Word of mouth.** When a big server says "we run X and hold 1,000 players", that carries weight, but ask for the numbers anyway.
 - **"Paid must be better."** Sometimes it is. Often it's the same free upstream with a price tag.
 
-Hexa's answer to the first two reasons: open an [issue](https://github.com/burnet01/Hexa/issues) and we'll help, and every optimization we think is important is already turned on by default.
+Hexa's answer to the first two reasons: open an [issue](https://github.com/MineHX/Hexa/issues) and we'll help, and every optimization we think is important is already turned on by default.
 
 **Free is enough when:**
 

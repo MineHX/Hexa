@@ -7,14 +7,14 @@
 **High-performance Minecraft server software by MineHX.**<br>
 Built to hold big crowds at low tick times. Free and open source, forever.
 
-[![Download](https://img.shields.io/github/v/release/burnet01/Hexa?style=for-the-badge&logo=github&label=Download&labelColor=0d1117&color=9BE22D)](https://github.com/burnet01/Hexa/releases/latest)
-[![Build](https://img.shields.io/github/actions/workflow/status/burnet01/Hexa/build.yml?branch=main&style=for-the-badge&label=Build&labelColor=0d1117&color=9BE22D)](https://github.com/burnet01/Hexa/actions/workflows/build.yml)
-[![Minecraft](https://img.shields.io/badge/Minecraft-1.21.11-9BE22D?style=for-the-badge&labelColor=0d1117)](https://github.com/burnet01/Hexa/releases/latest)
+[![Download](https://img.shields.io/github/v/release/MineHX/Hexa?style=for-the-badge&logo=github&label=Download&labelColor=0d1117&color=9BE22D)](https://github.com/MineHX/Hexa/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/MineHX/Hexa/build.yml?branch=main&style=for-the-badge&label=Build&labelColor=0d1117&color=9BE22D)](https://github.com/MineHX/Hexa/actions/workflows/build.yml)
+[![Minecraft](https://img.shields.io/badge/Minecraft-1.21.11-9BE22D?style=for-the-badge&labelColor=0d1117)](https://github.com/MineHX/Hexa/releases/latest)
 [![Website](https://img.shields.io/badge/minehx.com-9BE22D?style=for-the-badge&labelColor=0d1117)](https://minehx.com)
 [![Servers](https://img.shields.io/bstats/servers/36037?style=for-the-badge&label=Servers&labelColor=0d1117&color=9BE22D)](https://bstats.org/plugin/server-implementation/hexa-paper/36037)
 [![Players](https://img.shields.io/bstats/players/36037?style=for-the-badge&label=Players&labelColor=0d1117&color=9BE22D)](https://bstats.org/plugin/server-implementation/hexa-paper/36037)
 
-**[Download](https://github.com/burnet01/Hexa/releases/latest)** &nbsp;·&nbsp;
+**[Download](https://github.com/MineHX/Hexa/releases/latest)** &nbsp;·&nbsp;
 **[Benchmarks](docs/BENCHMARKS.md)** &nbsp;·&nbsp;
 **[Hardware](docs/HARDWARE.md)** &nbsp;·&nbsp;
 **[vs. Paid Jars](docs/PAID-JARS.md)** &nbsp;·&nbsp;
@@ -36,7 +36,7 @@ Built to hold big crowds at low tick times. Free and open source, forever.
 
 ## Get started
 
-Hexa is a drop-in replacement for Purpur. Download the jar from the **[Releases tab](https://github.com/burnet01/Hexa/releases/latest)**, drop it in, and start your server like you always do.
+Hexa is a drop-in replacement for Purpur. Download the jar from the **[Releases tab](https://github.com/MineHX/Hexa/releases/latest)**, drop it in, and start your server like you always do.
 
 > [!TIP]
 > Every push to `main` is built and released automatically. Run **`/update`** in-game and Hexa fetches and verifies the newest build for you.
