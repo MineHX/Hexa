@@ -198,6 +198,18 @@ See [Contributing](CONTRIBUTING.md)
 
 ---
 
+## Why TF did we release this for free?!??!??!?
+
+Honestly? A few reasons.
+
+First, we couldn't sell it as a closed jar even if we wanted to. Hexa is built on Paper and Purpur, which are licensed under the GPLv3. That license says anyone who gets a build also gets the source code. Locking Hexa behind a paywall would break the license of the projects we stand on, and it wouldn't be fair to the people who built them.
+
+Second, and the real reason: we've been in this community a long time, and all we ever wanted was a Minecraft server that didn't run like crap and didn't cost north of $350 for something simple. The fast server software out there was either closed, expensive, or both. So we built the thing we wished existed, and now it's yours too.
+
+If Hexa helps your server, the best thanks is a bug report, a benchmark from your own hardware, or a pull request.
+
+---
+
 ## Credits
 
 Hexa is a fork of [**Pulse**](https://github.com/Pulse-MC/Pulse), created by Tizis and the [Pulse-MC team](https://github.com/Pulse-MC). The packet batching system, virtual block and entity API, and this README's design come from their work. Thank you!
