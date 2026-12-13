@@ -11,6 +11,8 @@ Built to hold big crowds at low tick times. Free and open source, forever.
 [![Build](https://img.shields.io/github/actions/workflow/status/burnet01/Hexa/build.yml?branch=main&style=for-the-badge&label=Build&labelColor=0d1117&color=9BE22D)](https://github.com/burnet01/Hexa/actions/workflows/build.yml)
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.11-9BE22D?style=for-the-badge&labelColor=0d1117)](https://github.com/burnet01/Hexa/releases/latest)
 [![Website](https://img.shields.io/badge/minehx.com-9BE22D?style=for-the-badge&labelColor=0d1117)](https://minehx.com)
+[![Servers](https://img.shields.io/bstats/servers/36037?style=for-the-badge&label=Servers&labelColor=0d1117&color=9BE22D)](https://bstats.org/plugin/server-implementation/hexa-paper/36037)
+[![Players](https://img.shields.io/bstats/players/36037?style=for-the-badge&label=Players&labelColor=0d1117&color=9BE22D)](https://bstats.org/plugin/server-implementation/hexa-paper/36037)
 
 **[Download](https://github.com/burnet01/Hexa/releases/latest)** &nbsp;·&nbsp;
 **[Benchmarks](docs/BENCHMARKS.md)** &nbsp;·&nbsp;

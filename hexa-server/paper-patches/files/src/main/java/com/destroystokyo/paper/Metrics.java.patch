@@ -28,8 +28,8 @@
 -                    return minecraftVersion;
 -                }));
 +
-+                // Hexa start - connect bStats
-+                Metrics metrics = new Metrics("Hexa", serverUUID, logFailedRequests, Bukkit.getLogger());
++                // Hexa start - connect bStats (bstats.org id 36037, registered as "hexa-paper")
++                Metrics metrics = new Metrics("hexa-paper", serverUUID, logFailedRequests, Bukkit.getLogger());
 +
 +                metrics.addCustomChart(new Metrics.SimplePie("minecraft_version", Bukkit::getMinecraftVersion));
  

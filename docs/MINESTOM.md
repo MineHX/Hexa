@@ -47,7 +47,7 @@ quadrantChart
     quadrant-4 Use a Paper fork
     Hubs: [0.15, 0.92]
     Practice: [0.22, 0.74]
-    Events: [0.3, 0.66]
+    Events: [0.53, 0.52]
     Minigames: [0.45, 0.8]
     Parkour: [0.16, 0.38]
     Skyblock: [0.74, 0.3]
