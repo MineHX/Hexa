@@ -269,27 +269,29 @@ Which jar fits which kind of server, going by what each one is built for and wha
 
 | Game mode | What it needs most | Best picks, best first |
 |---|---|---|
-| **SMP / Survival** | Cheap players, chunk loading, mob AI | **UniverseSpigot** › Hexa › Pufferfish+ › NusaSpigot |
-| **Lifesteal SMP** | PvP packets on time, crowds at spawn | **UniverseSpigot** › Hexa |
-| **Hardcore / UHC** | A fresh world each round, PvP | **UniverseSpigot** › Hexa › Cosmos |
-| **Factions** | TNT, sand, explosions, spawners, raids | **TequilaSpigot** › UniverseSpigot › Hexa |
-| **HCF** | Cannons, combat tags, SOTW grace period | **TequilaSpigot** › UniverseSpigot › Hexa (built-in SOTW) |
-| **Cannon-heavy raiding** | TNT and sand above everything else | **TequilaSpigot** (1.8 or 1.20 cannon mechanics) |
-| **Skyblock / OneBlock** | Spawners, farms, hoppers, block entities | **UniverseSpigot** › Hexa (global spawner values, sleeping furnaces) › TequilaSpigot |
-| **Prison** | Mines resetting, big block updates, crowds at /warp | **UniverseSpigot** › Hexa (bulk chunk resends) › TequilaSpigot |
-| **Gens / Tycoon** | Thousands of block entities and item drops | **UniverseSpigot** › Hexa › TequilaSpigot |
-| **BoxPvP** | Hundreds of players in a small box | **UniverseSpigot** › Hexa (hub mode, crowd tracking) › EfficiencySpigot |
-| **KitPvP / FFA** | Hits and knockback sent instantly | **UniverseSpigot** › Hexa › Cosmos |
-| **Practice / Duels** | Combat feel, 1.8 combat | **Cosmos** (1.8 combat) › TequilaSpigot (configurable knockback) |
-| **Crystal PvP** | Fast end crystals | **UniverseSpigot** (fast crystals) |
-| **Hubs / Lobbies** | Huge crowds standing in one place | **UniverseSpigot** › Hexa (hub mode) › NusaSpigot (hub mode) › EfficiencySpigot |
-| **Events / Tournaments** | Mass joins and quits, one crowded spot | **UniverseSpigot** › Hexa (spread joins and quits, lag shield) › EfficiencySpigot |
-| **Minigames (BedWars, SkyWars, Build Battle)** | Many small worlds, fast resets | **UniverseSpigot** › Hexa (parallel world ticking) |
-| **Earth / Towny / Nations** | A huge world with players spread far apart | **FlameMC** (Folia regions) › UniverseSpigot › Hexa (cheap spread-out players) |
-| **Anarchy** | Endless new chunks, no resets | **FlameMC** › UniverseSpigot › Hexa |
-| **Creative / Plots** | Lots of loaded chunks, WorldEdit | **UniverseSpigot** › Hexa › TequilaSpigot (WorldEdit/FAWE crash fixes) |
-| **Parkour / Adventure maps** | Few players, low tick time | Any of them |
-| **Modded-style RPG / MMO** | Many custom mobs, plugin-heavy | **UniverseSpigot** › Hexa › Pufferfish+ (async pathfinding) |
+| **SMP / Survival** | Cheap players, chunk loading, mob AI | **UniverseSpigot** › Hexa › Pufferfish+ › NusaSpigot · *Minestom* (possible, but a LOT of work) |
+| **Lifesteal SMP** | PvP packets on time, crowds at spawn | **UniverseSpigot** › Hexa · *Minestom* (possible, but a LOT of work) |
+| **Hardcore / UHC** | A fresh world each round, PvP | **UniverseSpigot** › Hexa › Cosmos · *Minestom* (possible, but a LOT of work) |
+| **Factions** | TNT, sand, explosions, spawners, raids | **TequilaSpigot** › UniverseSpigot › Hexa · *Minestom* (possible, but a LOT of work) |
+| **HCF** | Cannons, combat tags, SOTW grace period | **TequilaSpigot** › UniverseSpigot › Hexa (built-in SOTW) · *Minestom* (possible, but a LOT of work) |
+| **Cannon-heavy raiding** | TNT and sand above everything else | **TequilaSpigot** (1.8 or 1.20 cannon mechanics) · *Minestom* (possible, but a LOT of work) |
+| **Skyblock / OneBlock** | Spawners, farms, hoppers, block entities | **UniverseSpigot** › Hexa (global spawner values, sleeping furnaces) › TequilaSpigot · *Minestom* (possible, but a LOT of work) |
+| **Prison** | Mines resetting, big block updates, crowds at /warp | **UniverseSpigot** › Hexa (bulk chunk resends) › TequilaSpigot · *Minestom* (possible, but a LOT of work) |
+| **Gens / Tycoon** | Thousands of block entities and item drops | **UniverseSpigot** › Hexa › TequilaSpigot · *Minestom* (possible, but a LOT of work) |
+| **BoxPvP** | Hundreds of players in a small box | **UniverseSpigot** › Hexa (hub mode, crowd tracking) › EfficiencySpigot · *Minestom* (possible, but a LOT of work) |
+| **KitPvP / FFA** | Hits and knockback sent instantly | **UniverseSpigot** › Hexa › Cosmos · *Minestom* (possible, but a LOT of work) |
+| **Practice / Duels** | Combat feel, with 1.8 or modern 1.21 combat | **Cosmos** (1.8 combat) › TequilaSpigot (configurable knockback) › UniverseSpigot (1.21 combat) › Hexa (1.21 combat) · ⭐ *Minestom* (cheapest instances) |
+| **Crystal PvP** | Fast end crystals | **UniverseSpigot** (fast crystals) · *Minestom* (possible, but a LOT of work) |
+| **Hubs / Lobbies** | Huge crowds standing in one place | **UniverseSpigot** › Hexa (hub mode) › NusaSpigot (hub mode) › EfficiencySpigot · ⭐ *Minestom* (cheapest instances) |
+| **Events / Tournaments** | Mass joins and quits, one crowded spot | **UniverseSpigot** › Hexa (spread joins and quits, lag shield) › EfficiencySpigot · ⭐ *Minestom* (cheapest instances) |
+| **Minigames (BedWars, SkyWars, Build Battle)** | Many small worlds, fast resets | **UniverseSpigot** › Hexa (parallel world ticking) · ⭐ *Minestom* (cheapest instances) |
+| **Earth / Towny / Nations** | A huge world with players spread far apart | **FlameMC** (Folia regions) › UniverseSpigot › Hexa (cheap spread-out players) · *Minestom* (possible, but a LOT of work) |
+| **Anarchy** | Endless new chunks, no resets | **FlameMC** › UniverseSpigot › Hexa · *Minestom* (possible, but a LOT of work) |
+| **Creative / Plots** | Lots of loaded chunks, WorldEdit | **UniverseSpigot** › Hexa › TequilaSpigot (WorldEdit/FAWE crash fixes) · *Minestom* (possible, but a LOT of work) |
+| **Parkour / Adventure maps** | Few players, low tick time | Any of them · ⭐ *Minestom* (cheap instances) |
+| **Modded-style RPG / MMO** | Many custom mobs, plugin-heavy | **UniverseSpigot** › Hexa › Pufferfish+ (async pathfinding) · *Minestom* (possible, but a LOT of work) |
+
+**About Minestom.** [Minestom](https://github.com/Minestom/Minestom) isn't a server jar like the others: it's a free, open-source library for building a Minecraft server from scratch, with nothing from vanilla turned on until you add it. That makes each instance incredibly cheap, which is perfect for practice, lobbies, events and minigames where you spin up lots of small servers. The catch: no Bukkit, Spigot or Paper plugins, and you write the game yourself in code. For anything survival-like (SMP, Factions, Skyblock and so on) you'd be rebuilding Minecraft's gameplay by hand, so it's possible but a LOT of work.
 
 ### Are paid jars actually worth it?
 
