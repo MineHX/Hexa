@@ -291,10 +291,23 @@ Which jar fits which kind of server, going by what each one is built for and wha
 | **Parkour / Adventure maps** | Few players, low tick time | Any of them · ⭐ *Minestom* (cheap instances) |
 | **Modded-style RPG / MMO** | Many custom mobs, plugin-heavy | **UniverseSpigot** › Hexa › Pufferfish+ (async pathfinding) · *Minestom* (possible, but a LOT of work) |
 
-**About Minestom.** [Minestom](https://github.com/Minestom/Minestom) isn't a server jar like the others: it's a free, open-source library for building a Minecraft server from scratch, with nothing from vanilla turned on until you add it. That makes each instance incredibly cheap. Lots of small servers run on it, and so do some **very large** ones: think around 2,500 players on one server at 20 TPS. It's perfect for practice, lobbies, events and minigames where you spin up lots of small servers.
+**About Minestom.** [Minestom](https://github.com/Minestom/Minestom) is not a server jar like the others on this page. It's a free, open-source library for writing your own Minecraft server in Java code. Because it starts with nothing, each instance is incredibly cheap: lots of small servers run on it, and so do some **very large** ones, think around 2,500 players on one server at 20 TPS. It's a great fit for practice, lobbies, events and minigames, where you spin up many small servers that each do one simple thing.
+
+**Please read this carefully before choosing Minestom.** When we say it starts with nothing, we mean *nothing*. Out of the box, a Minestom server has:
+
+- **No terrain.** No world generation, no caves, no biomes, no trees. You load a world or write a generator yourself.
+- **No PvP.** No hit detection, no damage, no knockback, no armor, no death.
+- **No mobs that act like mobs.** Minestom gives you the building blocks for AI, but no zombie knows how to be a zombie, nothing spawns on its own, and no animal breeds.
+- **No survival gameplay.** No block breaking drops, no crafting, no furnaces, no redstone, no hunger, no inventories that work like vanilla.
+
+Every single one of those is something you write yourself, in code. Community libraries can fill in some pieces, like PvP, but you still have to put it all together and keep it working.
+
+**YOU'D BE BUILDING MINECRAFT BY HAND, FROM SCRATCH.**
 
 > [!WARNING]
-> **Minestom does not support Bukkit, Spigot or Paper plugins, and it does not support modern anticheats.** Anticheats are the main concern: there's no Grim, Vulcan or anything like them to drop in, so you either write your own or go without. You also write the game itself in code. For anything survival-like (SMP, Factions, Skyblock and so on) you'd be rebuilding Minecraft's gameplay by hand, so it's possible, but a LOT of work.
+> **Minestom does not support Bukkit, Spigot or Paper plugins, and it does not support modern anticheats.** Anticheats are the main concern: there's no Grim, Vulcan or anything like them to drop in, so you either write your own or go without.
+>
+> For anything survival-like (SMP, Factions, Skyblock and so on) that means rebuilding the whole game. It's possible, but it's a LOT of work, and it's a job for a team of developers, not a weekend.
 
 ### Are paid jars actually worth it?
 
