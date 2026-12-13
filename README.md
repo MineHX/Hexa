@@ -269,14 +269,14 @@ Which jar fits which kind of server, going by what each one is built for and wha
 
 | Game mode | What it needs most | Best picks, best first |
 |---|---|---|
-| **SMP / Survival** | Cheap players, chunk loading, mob AI | **UniverseSpigot** › Hexa › Pufferfish+ › NusaSpigot · *Minestom* (possible, but a LOT of work) |
-| **Lifesteal SMP** | PvP packets on time, crowds at spawn | **UniverseSpigot** › Hexa · *Minestom* (possible, but a LOT of work) |
-| **Hardcore / UHC** | A fresh world each round, PvP | **UniverseSpigot** › Hexa › Cosmos · *Minestom* (possible, but a LOT of work) |
-| **Factions** | TNT, sand, explosions, spawners, raids | **TequilaSpigot** › UniverseSpigot › Hexa · *Minestom* (possible, but a LOT of work) |
-| **HCF** | Cannons, combat tags, SOTW grace period | **TequilaSpigot** › UniverseSpigot › Hexa (built-in SOTW) · *Minestom* (possible, but a LOT of work) |
-| **Cannon-heavy raiding** | TNT and sand above everything else | **TequilaSpigot** (1.8 or 1.20 cannon mechanics) · *Minestom* (possible, but a LOT of work) |
-| **Skyblock / OneBlock** | Spawners, farms, hoppers, block entities | **UniverseSpigot** › Hexa (global spawner values, sleeping furnaces) › TequilaSpigot · *Minestom* (possible, but a LOT of work) |
-| **Prison** | Mines resetting, big block updates, crowds at /warp | **UniverseSpigot** › Hexa (bulk chunk resends) › TequilaSpigot · *Minestom* (possible, but a LOT of work) |
+| **SMP / Survival** | Cheap players, chunk loading, mob AI | **UniverseSpigot** › Hexa › Pufferfish+ › NusaSpigot |
+| **Lifesteal SMP** | PvP packets on time, crowds at spawn | **UniverseSpigot** › Hexa |
+| **Hardcore / UHC** | A fresh world each round, PvP | **UniverseSpigot** › Hexa › Cosmos |
+| **Factions** | TNT, sand, explosions, spawners, raids | **TequilaSpigot** › UniverseSpigot › Hexa |
+| **HCF** | Cannons, combat tags, SOTW grace period | **TequilaSpigot** › UniverseSpigot › Hexa (built-in SOTW) |
+| **Cannon-heavy raiding** | TNT and sand above everything else | **TequilaSpigot** (1.8 or 1.20 cannon mechanics) |
+| **Skyblock / OneBlock** | Spawners, farms, hoppers, block entities | **UniverseSpigot** › Hexa (global spawner values, sleeping furnaces) › TequilaSpigot |
+| **Prison** | Mines resetting, big block updates, crowds at /warp | **UniverseSpigot** › Hexa (bulk chunk resends) › TequilaSpigot |
 | **Gens / Tycoon** | Thousands of block entities and item drops | **UniverseSpigot** › Hexa › TequilaSpigot · *Minestom* (possible, but a LOT of work) |
 | **BoxPvP** | Hundreds of players in a small box | **UniverseSpigot** › Hexa (hub mode, crowd tracking) › EfficiencySpigot · *Minestom* (possible, but a LOT of work) |
 | **KitPvP / FFA** | Hits and knockback sent instantly | **UniverseSpigot** › Hexa › Cosmos · *Minestom* (possible, but a LOT of work) |
@@ -285,13 +285,13 @@ Which jar fits which kind of server, going by what each one is built for and wha
 | **Hubs / Lobbies** | Huge crowds standing in one place | **UniverseSpigot** › Hexa (hub mode) › NusaSpigot (hub mode) › EfficiencySpigot · ⭐ *Minestom* (cheapest instances) |
 | **Events / Tournaments** | Mass joins and quits, one crowded spot | **UniverseSpigot** › Hexa (spread joins and quits, lag shield) › EfficiencySpigot · ⭐ *Minestom* (cheapest instances) |
 | **Minigames (BedWars, SkyWars, Build Battle)** | Many small worlds, fast resets | **UniverseSpigot** › Hexa (parallel world ticking) · ⭐ *Minestom* (cheapest instances) |
-| **Earth / Towny / Nations** | A huge world with players spread far apart | **FlameMC** (Folia regions) › UniverseSpigot › Hexa (cheap spread-out players) · *Minestom* (possible, but a LOT of work) |
-| **Anarchy** | Endless new chunks, no resets | **FlameMC** › UniverseSpigot › Hexa · *Minestom* (possible, but a LOT of work) |
-| **Creative / Plots** | Lots of loaded chunks, WorldEdit | **UniverseSpigot** › Hexa › TequilaSpigot (WorldEdit/FAWE crash fixes) · *Minestom* (possible, but a LOT of work) |
+| **Earth / Towny / Nations** | A huge world with players spread far apart | **FlameMC** (Folia regions) › UniverseSpigot › Hexa (cheap spread-out players) |
+| **Anarchy** | Endless new chunks, no resets | **FlameMC** › UniverseSpigot › Hexa |
+| **Creative / Plots** | Lots of loaded chunks, WorldEdit | **UniverseSpigot** › Hexa › TequilaSpigot (WorldEdit/FAWE crash fixes) |
 | **Parkour / Adventure maps** | Few players, low tick time | Any of them · ⭐ *Minestom* (cheap instances) |
 | **Modded-style RPG / MMO** | Many custom mobs, plugin-heavy | **UniverseSpigot** › Hexa › Pufferfish+ (async pathfinding) · *Minestom* (possible, but a LOT of work) |
 
-**About Minestom.** [Minestom](https://github.com/Minestom/Minestom) is not a server jar like the others on this page. It's a free, open-source library for writing your own Minecraft server in Java code. Because it starts with nothing, each instance is incredibly cheap: lots of small servers run on it, and so do some **very large** ones, think around 2,500 players on one server at 20 TPS. It's a great fit for practice, lobbies, events and minigames, where you spin up many small servers that each do one simple thing.
+**About Minestom.** [Minestom](https://github.com/Minestom/Minestom) is not a server jar like the others on this page. It's a free, open-source library for writing your own Minecraft server in Java code. Because it starts with nothing, each instance is incredibly cheap. Some minigame networks choose it for their game servers, though it's rarely the first pick. Where it really shines is custom-made projects: things that couldn't be done on Spigot at all, and mainly Hypixel-style networks, where it runs a lot smoother. Done well, it scales to **very large** servers, think around 2,500 players on one server at 20 TPS.
 
 **Please read this carefully before choosing Minestom.** When we say it starts with nothing, we mean *nothing*. Out of the box, a Minestom server has:
 
@@ -308,6 +308,17 @@ Every single one of those is something you write yourself, in code. There is a r
 *Everything you thought was Minecraft was a lie. That was Spigot building it for you. This is Minestom.*
 
 **YOU'D BE BUILDING MINECRAFT BY HAND, FROM SCRATCH.**
+
+**How long would it take?** Rough guesses, from our own attempts:
+
+| Project | Time on Minestom |
+|---|---|
+| A practice server, arena PvP or one simple minigame | The shortest. Weeks, not months |
+| A polished minigame network | Months |
+| A Factions server that actually feels right | Many months |
+| A UHC server | A **very** long time. You need survival worldgen, mobs, crafting, enchanting, PvP and more, all by hand. **At that point, just use a fork of Paper.** |
+
+We say this from experience. We tried building three separate Minestom servers and polishing them, and we got this Paper fork fast and stable **a lot** quicker, and better, than any of them. That's not meant to scare anyone off learning Minestom: it's a great project, and building a server from nothing teaches you more about Minecraft than anything else. Just go in knowing what you're signing up for.
 
 > [!WARNING]
 > **Minestom does not support Bukkit, Spigot or Paper plugins, and it does not support modern anticheats.** Anticheats are the main concern: there's no Grim, Vulcan or anything like them to drop in, so you either write your own or go without.
