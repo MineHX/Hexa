@@ -151,6 +151,7 @@ public class ConfigManager {
     public static boolean fastSnbtWrite = true;
     public static boolean sharePaletteFactory = true;
     public static boolean skipUnheardPhysicsEvents = true;
+    public static boolean skipNoopNeighbourUpdates = true;
     public static boolean restTicks = true;
     public static boolean boundViewerGroups = true;
     public static boolean reusePairingAttributes = true;
@@ -588,6 +589,9 @@ public class ConfigManager {
                     .validateType(Boolean.class)
                     .get();
             skipUnheardPhysicsEvents = new Setting<>(config, "performance.block-updates.skip-unheard-physics-events", true)
+                    .validateType(Boolean.class)
+                    .get();
+            skipNoopNeighbourUpdates = new Setting<>(config, "performance.block-updates.skip-noop-neighbour-updates", true)
                     .validateType(Boolean.class)
                     .get();
             groupTurns = new Setting<>(config, "performance.group-turns", true)
@@ -1165,6 +1169,11 @@ public class ConfigManager {
                 # already skips it in other places). Large block placements by plugins, explosions and redstone get
                 # cheaper. Plugins that listen still get every event.
                 skip-unheard-physics-events: true
+                # Skip neighbour and shape updates sent to blocks that ignore them (stone, dirt, glass, air and most other
+                # building blocks: their block class has no code for either). Redstone, rails, plants, doors and other
+                # blocks that react are updated as before, and so is everything while a plugin listens for
+                # BlockPhysicsEvent.
+                skip-noop-neighbour-updates: true
             
               # Chunk sending.
               chunk-loading:

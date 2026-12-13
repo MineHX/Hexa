@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sun, 13 Dec 2026 15:40:00 -0600
+Subject: [PATCH] Skip no-op block updates
+
+Every block a plugin, explosion or player places or removes sends six
+neighbour-changed and six shape updates around it, and each
+neighbour-changed update also built a BlockPhysicsEvent (two CraftBlocks
+and a CraftBlockData) even with no listener.
+
+- With no BlockPhysicsEvent listener (ServerLevel#hasPhysicsEvent, which
+  Paper already checks elsewhere) the event is not built: it could not be
+  cancelled anyway.
+- Updates sent to blocks whose class overrides neither neighborChanged
+  nor updateShape (stone, dirt, glass, air, ...) are skipped: the defaults
+  do nothing. See com.minehx.hexa.NeighbourUpdates. Neighbour-changed
+  updates are only skipped while no plugin listens for BlockPhysicsEvent.
+
+VoxelBench builds a 60-145k block platform in one tick before its
+explosion test; that tick was the 15 TPS low.
+Toggles: performance.block-updates.skip-unheard-physics-events and
+performance.block-updates.skip-noop-neighbour-updates.
+
+diff --git a/net/minecraft/world/level/redstone/NeighborUpdater.java b/net/minecraft/world/level/redstone/NeighborUpdater.java
+index 87512434ccd8d46d8db718228c790465c64b2c20..6a15b4cbc0ee48c3e79a4d795eca7590a17834a7 100644
+--- a/net/minecraft/world/level/redstone/NeighborUpdater.java
++++ b/net/minecraft/world/level/redstone/NeighborUpdater.java
+@@ -35,6 +35,7 @@ public interface NeighborUpdater {
+         LevelAccessor level, Direction direction, BlockPos pos, BlockPos neighborPos, BlockState neighborState, @Block.UpdateFlags int flags, int recursionLeft
+     ) {
+         BlockState blockState = level.getBlockState(pos);
++        if (com.minehx.hexa.NeighbourUpdates.ignoresShapeUpdate(blockState.getBlock())) return; // Hexa - skip no-op neighbour updates
+         if ((flags & Block.UPDATE_SKIP_SHAPE_UPDATE_ON_WIRE) == 0 || !blockState.is(Blocks.REDSTONE_WIRE)) {
+             BlockState blockState1 = blockState.updateShape(level, level, pos, direction, neighborPos, neighborState, level.getRandom());
+             Block.updateOrDestroy(blockState, blockState1, level, pos, flags, recursionLeft);
+@@ -48,14 +49,24 @@ public interface NeighborUpdater {
+ 
+     static void executeUpdate(Level level, BlockState state, BlockPos pos, Block neighborBlock, @Nullable Orientation orientation, boolean movedByPiston, BlockPos sourcePos) {
+         // Paper end - Add source block to BlockPhysicsEvent
++        // Hexa start - skip no-op neighbour updates: nothing reacts to it and no plugin is listening
++        if (level instanceof net.minecraft.server.level.ServerLevel serverLevel && !serverLevel.hasPhysicsEvent
++            && com.minehx.hexa.NeighbourUpdates.ignoresNeighborChanged(state.getBlock())) {
++            return;
++        }
++        // Hexa end - skip no-op neighbour updates
+         try {
+             // CraftBukkit start
++            // Hexa start - skip unheard physics events: with no listener the event can't be cancelled, so don't build it
++            if (!com.minehx.hexa.ConfigManager.skipUnheardPhysicsEvents || !(level instanceof net.minecraft.server.level.ServerLevel serverLevel) || serverLevel.hasPhysicsEvent) {
++            // Hexa end - skip unheard physics events
+             org.bukkit.event.block.BlockPhysicsEvent event = new org.bukkit.event.block.BlockPhysicsEvent(org.bukkit.craftbukkit.block.CraftBlock.at(level, pos), org.bukkit.craftbukkit.block.data.CraftBlockData.fromData(state), org.bukkit.craftbukkit.block.CraftBlock.at(level, sourcePos)); // Paper - Add source block to BlockPhysicsEvent
+             level.getCraftServer().getPluginManager().callEvent(event);
+ 
+             if (event.isCancelled()) {
+                 return;
+             }
++            } // Hexa - skip unheard physics events
+             // CraftBukkit end
+             state.handleNeighborChanged(level, pos, neighborBlock, orientation, movedByPiston);
+             // Spigot start
