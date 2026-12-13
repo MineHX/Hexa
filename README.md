@@ -303,7 +303,7 @@ Which jar fits which kind of server, going by what each one is built for and wha
 - **No commands.** Not `/gamemode`, not `/tp`, not `/give`. Every command is one you write.
 - **No survival gameplay.** No crafting, no furnaces, no redstone, no hunger, no inventories that work like vanilla.
 
-Every single one of those is something you write yourself, in code. Community libraries can fill in some pieces, like PvP, but you still have to put it all together and keep it working.
+Every single one of those is something you write yourself, in code. There is a real community behind Minestom, and there are libraries to help you get started, like ones for PvP or world loading. But for your exact use case, unless someone has already built it, shown it off and open-sourced it, **you're on your own**: you put the pieces together and you keep them working.
 
 *Everything you thought was Minecraft was a lie. That was Spigot building it for you. This is Minestom.*
 
