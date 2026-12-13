@@ -8,12 +8,15 @@ every other bot in the right place.
 so block the server's port from the internet while it runs.
 
 You'll need Linux (any VPS, or WSL2 on Windows), Java 21 or newer, at least 8 CPU threads and 14 GB of free RAM.
-The server and the bots share the machine; the bots are pinned to the last third of the cores.
+The server and the bots share the machine; the bots are pinned to the last third of the cores. That's how all our
+published numbers were made too. We're building a standalone bot client that runs on its own machine.
 
 ## 1. Set up
 
 1. Put the Hexa jar from the same release in an empty folder and accept the EULA (`eula=true` in `eula.txt`).
-2. Unzip this kit into that folder. It adds `plugins/`, `bench/` and a `server.properties` with our test settings.
+2. Unzip this kit into that folder. It adds `plugins/`, `bench/`, and the `server.properties` and `hexa.yml` behind
+   our numbers. Our `hexa.yml` freezes mob AI and turns off the lag shield, so the test measures players alone.
+   Delete it to test Hexa's defaults instead, but then your numbers won't line up with ours.
 3. Start the server with a 10 GB heap: `java -Xmx10G -jar Hexa-*.jar nogui`
 
 ## 2. Run

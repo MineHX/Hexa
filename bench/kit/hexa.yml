@@ -1,0 +1,23 @@
+# Hexa bench kit: the hexa.yml behind our published numbers. Every setting not listed here keeps Hexa's default.
+# Use it on a TEST server only: it freezes mob AI and turns off the lag shield, so the test measures players alone.
+batching:
+  max-batch-size: 512
+
+lag-shield:
+  # Off, so view and simulation distance stay fixed for the whole run.
+  enabled: false
+
+performance:
+  mobs:
+    # Mobs at rest aren't ticked (hurt or ridden mobs still are), so the test measures players, not mob AI.
+    ai-mode: frozen
+  network:
+    in-place-packet-framing: true
+    shared-broadcast-frames: true
+  tracker:
+    crowd-player-viewers: 128
+    crowd-player-distance: 8
+    crowd-player-interval: 1
+
+advancements:
+  enabled: false

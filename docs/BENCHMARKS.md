@@ -80,7 +80,7 @@ xychart-beta
 
 - Players are lightweight bots on the same machine, at simulation distance 6. Runs last 60 to 120 seconds, with a Java Flight Recorder profile of every run.
 - After each run the bots check that everyone sees everyone else in the right place ("wrong positions").
-- Crowd tests freeze mob AI so they measure players, not mobs; the spread and factions tests keep it on where noted. Parallel player ticks are opt-in and marked where used.
+- Mob AI is frozen (`ai-mode: frozen`) and the lag shield is off, so the tests measure players, not mobs. The exact `hexa.yml` ships in the bench kit. Parallel player ticks are opt-in and marked where used.
 - Results on shared hosts vary by about 20% between runs.
 
 ## Benchmark your own server
@@ -108,7 +108,7 @@ This is the harness behind every number on this page. It joins hundreds or thous
 
 **You'll need:** Linux (any VPS, or WSL2 on Windows), JDK 21 or newer, at least 8 CPU threads and 14 GB of free RAM. The server and the bots share the machine, and the bots are pinned to the last third of the cores.
 
-**1. Download the bench kit.** Every [release](https://github.com/MineHX/Hexa/releases/latest) has a **Hexa-Bench** zip next to the server jar: the bench plugins, the bot client, the protocol files they need, and our test settings.
+**1. Download the bench kit.** Every [release](https://github.com/MineHX/Hexa/releases/latest) has a **Hexa-Bench** zip next to the server jar: the bench plugins, the bot client, the protocol files they need, and our test settings (`server.properties`, plus a `hexa.yml` that freezes mob AI and turns off the lag shield so the test measures players alone).
 
 **2. Set up a test server.** Put the Hexa jar from the same release in an empty folder, accept the EULA, and unzip the kit into it. The kit's `server.properties` has the settings behind our numbers:
 

@@ -31,6 +31,7 @@ jar cf "$KIT/bench/bots.jar" -C "$WORK/bots" .
 echo 500 > "$KIT/bench/spread.txt" # 1,000x1,000 blocks, like our published tests
 cp "$REPO/bench/kit/README.md" "$KIT/README.md"
 cp "$REPO/bench/kit/server.properties" "$KIT/server.properties"
+cp "$REPO/bench/kit/hexa.yml" "$KIT/hexa.yml"
 
 rm -f "$OUT"; jar cfM "$OUT" -C "$KIT" .
 echo "bench kit: $OUT"
