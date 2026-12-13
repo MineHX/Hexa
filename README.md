@@ -214,28 +214,28 @@ We couldn't sell it as a closed jar even if we wanted to. Hexa is built on Paper
 
 ### Hexa vs. the paid jars, side by side
 
-We looked up every paid server jar we could find for Minecraft 1.21.x to 26.x, Folia forks included. Everything below comes from each product's own website or marketplace listing as of December 2026. Prices change often and many were on sale. **"—" means the product doesn't advertise it**, not that it's missing.
+We looked up every paid server jar we could find for Minecraft 1.21.x to 26.x, Folia forks included. Everything below comes from each product's own website or marketplace listing as of December 2026. Prices change often and many were on sale. **✅ means it's stated on their website, listing or shipped config; ❔ means they don't say either way**, not that it's missing. Every Paper-based jar has `/tps` and the bundled spark profiler.
 
 | | **Hexa** | UniverseSpigot | Pufferfish+ | FlameMC | EfficiencySpigot | NusaSpigot | Cosmos |
 |---|---|---|---|---|---|---|---|
 | **Price** | **Free** | $70 **per Minecraft version** (1.21.11 and 26.2 = $140); "Plus" $60/month on top | Only with Pufferfish Host plans | $35.99 (sale, from $59.99) | $48.50 (sale, from $97) | $21.99 (sale, from $39.99) | $47.97 |
 | **License** | GPLv3, forever, unlimited servers | Up to 6 server IPs per major version; no trials | Hosting customers only | 12-month or permanent | Paid license | Paid license | Paid license |
-| **Source code** | ✅ Open | ❌ Closed (decompiling prohibited) | ❌ Private fork | — | — | — | — |
-| **Refunds** | Nothing to refund | ❌ No refunds | 24 hours (hosting) | — | — | — | — |
-| **Minecraft version** | 1.21.11 | 1.20.1 to 26.2 | — | 26.3 | 1.21.11, 26.3 | 1.21.11, 26.1.2, 26.2 | 1.21 to 26.x |
+| **Source code** | ✅ Open | ❌ Closed (decompiling prohibited) | ❌ Private fork | ❔ | ❔ | ❔ | ❔ |
+| **Refunds** | Nothing to refund | ❌ No refunds | 24 hours (hosting) | ❔ | ❔ | ❔ | ❔ |
+| **Minecraft version** | 1.21.11 | 1.20.1 to 26.2 | ❔ | 26.3 | 1.21.11, 26.3 | 1.21.11, 26.1.2, 26.2 | 1.21 to 26.x |
 | **Based on** | Purpur | Paper | Pufferfish | Canvas (Folia) | Paper | Paper | Leaf |
-| **Async pathfinding** | ✅ | — | ✅ | — | — | — | Inherited from Leaf |
-| **Async / multithreaded entity tracker** | ✅ Parallel tracker scans | — | ✅ | — | — | — | — |
-| **Multithreading** | ✅ Parallel worlds, players, sensors (opt-in) | — | — | ✅ Folia regions, lane threads | — | — | — |
-| **Entity culling** | ✅ Raytraced (opt-in) | — | — | — | — | — | — |
+| **Async pathfinding** | ✅ | ❔ | ✅ | Opt-in (`async-pathing`, needs `frozen-phase`) | ❔ | ❔ | Inherited from Leaf |
+| **Async / multithreaded entity tracker** | ✅ Parallel tracker scans | ❔ | ✅ | ❔ | ❔ | ❔ | ❔ |
+| **Multithreading** | ✅ Parallel worlds, players, sensors (opt-in) | ❔ | ❔ | ✅ Folia regions + lane threads for heavy chunks (on) | ❔ | ❔ | ❔ |
+| **Entity culling** | ✅ Raytraced (opt-in) | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
 | **Anti-xray** | ✅ Paper's built-in | ✅ Raytraced | Paper's built-in | Paper's built-in | Paper's built-in | Paper's built-in | Paper's built-in |
-| **Packet batching** | ✅ Smart batching | — | — | — | — | — | — |
-| **Spread heavy work across ticks** | ✅ Joins, saves, spawns, lightning | — | — | ✅ Tick budget for chunks | — | — | — |
-| **Live TPS/MSPT tools** | ✅ `/hexa stats`, metrics bar | ✅ Performance diagnosis (Plus) | — | — | — | ✅ Live monitoring | ✅ Dashboard, lag finder |
-| **Toggle each change** | ✅ Every change, in `hexa.yml` | — | — | — | — | ✅ Per-module controls | — |
+| **Packet batching** | ✅ Smart batching | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
+| **Spread heavy work across ticks** | ✅ Joins, saves, spawns, lightning | ❔ | ❔ | ✅ Per-tick chunk budget skips over-budget chunks (on) | ❔ | ❔ | ❔ |
+| **TPS / MSPT tools** | ✅ `/tps`, spark, Purpur's `/tpsbar`, plus `/hexa bar` and `/hexa stats` | `/tps`, spark; performance diagnosis (Plus) | `/tps`, spark | `/tps`, spark; thread census report, `/canvas chunkthreads status` | `/tps`, spark | `/tps`, spark; live monitoring | `/tps`, spark; dashboard, lag finder |
+| **Toggle each change** | ✅ Every change, in `hexa.yml` | ❔ | ❔ | ✅ Per-module config with kill switches | ❔ | ✅ Per-module controls | ❔ |
 | **Plugin compatibility** | Full Paper / Purpur API | "Complete" | Pufferfish API | 114 reviewed plugins (Folia rules) | Paper API | Paper API | Leaf / Paper API |
-| **1.8 combat** | — | Fast crystals | — | — | — | — | ✅ |
-| **Self-updating** | ✅ `/update` from GitHub | — | Via host panel | — | — | — | — |
+| **1.8 combat** | ❔ | Fast crystals | ❔ | ❔ | ❔ | ❔ | ✅ |
+| **Self-updating** | ✅ `/update` from GitHub | ❔ | Via host panel | ❔ | ❔ | ❔ | ❔ |
 | **Published benchmarks** | ✅ **2,000 in one spot: 19.4 ms, 20 TPS; 1,000 in one spot: 9.4 ms; 60 players: 0.33 ms** | None (testimonials: "over 1000 players") | None ("30% more performance" claim) | Claims 20 TPS with 16 cores split evenly, "4x more ticks per second", a region tick down from 200 ms to 13 ms (no player count given) | None ("1000+ players in one place" claim) | Claims 1,000 spread: 14.6 ms (19.6–20 TPS); 1,000 in a hub: 40 ms (19.6 TPS); 2,000 spread: 29.7 ms; 2,000 in a hub: 34.8 ms, showing only the nearest 16 players | None |
 
 Our numbers come with their test setup (a GravelHost Ryzen 9 5950X, bot players) and the full history is in [Benchmarks](#benchmarks). The paid jars' numbers are their own claims, quoted as published; they don't say what hardware they used.
