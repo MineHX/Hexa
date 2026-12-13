@@ -277,11 +277,11 @@ Which jar fits which kind of server, going by what each one is built for and wha
 | **Cannon-heavy raiding** | TNT and sand above everything else | **TequilaSpigot** (1.8 or 1.20 cannon mechanics) |
 | **Skyblock / OneBlock** | Spawners, farms, hoppers, block entities | **UniverseSpigot** › Hexa (global spawner values, sleeping furnaces) › TequilaSpigot |
 | **Prison** | Mines resetting, big block updates, crowds at /warp | **UniverseSpigot** › Hexa (bulk chunk resends) › TequilaSpigot |
-| **Gens / Tycoon** | Thousands of block entities and item drops | **UniverseSpigot** › Hexa › TequilaSpigot · *Minestom* (possible, but a LOT of work) |
-| **BoxPvP** | Hundreds of players in a small box | **UniverseSpigot** › Hexa (hub mode, crowd tracking) › EfficiencySpigot · *Minestom* (possible, but a LOT of work) |
-| **KitPvP / FFA** | Hits and knockback sent instantly | **UniverseSpigot** › Hexa › Cosmos · *Minestom* (possible, but a LOT of work) |
+| **Gens / Tycoon** | Thousands of block entities and item drops | **UniverseSpigot** › Hexa › TequilaSpigot |
+| **BoxPvP** | Hundreds of players in a small box | **UniverseSpigot** › Hexa (hub mode, crowd tracking) › EfficiencySpigot |
+| **KitPvP / FFA** | Hits and knockback sent instantly | **UniverseSpigot** › Hexa › Cosmos |
 | **Practice / Duels** | Combat feel, with 1.8 or modern 1.21 combat | **Cosmos** (1.8 combat) › TequilaSpigot (configurable knockback) › UniverseSpigot (1.21 combat) › Hexa (1.21 combat) · ⭐ *Minestom* (cheapest instances) |
-| **Crystal PvP** | Fast end crystals | **UniverseSpigot** (fast crystals) · *Minestom* (possible, but a LOT of work) |
+| **Crystal PvP** | Fast end crystals | **UniverseSpigot** (fast crystals) |
 | **Hubs / Lobbies** | Huge crowds standing in one place | **UniverseSpigot** › Hexa (hub mode) › NusaSpigot (hub mode) › EfficiencySpigot · ⭐ *Minestom* (cheapest instances) |
 | **Events / Tournaments** | Mass joins and quits, one crowded spot | **UniverseSpigot** › Hexa (spread joins and quits, lag shield) › EfficiencySpigot · ⭐ *Minestom* (cheapest instances) |
 | **Minigames (BedWars, SkyWars, Build Battle)** | Many small worlds, fast resets | **UniverseSpigot** › Hexa (parallel world ticking) · ⭐ *Minestom* (cheapest instances) |
@@ -289,7 +289,7 @@ Which jar fits which kind of server, going by what each one is built for and wha
 | **Anarchy** | Endless new chunks, no resets | **FlameMC** › UniverseSpigot › Hexa |
 | **Creative / Plots** | Lots of loaded chunks, WorldEdit | **UniverseSpigot** › Hexa › TequilaSpigot (WorldEdit/FAWE crash fixes) |
 | **Parkour / Adventure maps** | Few players, low tick time | Any of them · ⭐ *Minestom* (cheap instances) |
-| **Modded-style RPG / MMO** | Many custom mobs, plugin-heavy | **UniverseSpigot** › Hexa › Pufferfish+ (async pathfinding) · *Minestom* (possible, but a LOT of work) |
+| **Modded-style RPG / MMO** | Many custom mobs, plugin-heavy | **UniverseSpigot** › Hexa › Pufferfish+ (async pathfinding) |
 
 **About Minestom.** [Minestom](https://github.com/Minestom/Minestom) is not a server jar like the others on this page. It's a free, open-source library for writing your own Minecraft server in Java code. Because it starts with nothing, each instance is incredibly cheap. Some minigame networks choose it for their game servers, though it's rarely the first pick. Where it really shines is custom-made projects: things that couldn't be done on Spigot at all, and mainly Hypixel-style networks, where it runs a lot smoother. Done well, it scales to **very large** servers, think around 2,500 players on one server at 20 TPS.
 
