@@ -17,11 +17,13 @@ import org.bukkit.command.CommandSender;
 import java.util.concurrent.CompletableFuture;
 
 public class HexaCommands {
-    private static final String PREFIX = "<bold><gradient:#FF005D:#FF0048>Hexa</gradient></bold> <dark_gray>| ";
+    private static final String PREFIX = "<bold><gradient:#C8E06E:#9BC53D>Hexa</gradient></bold> <dark_gray>| ";
     private static final MiniMessage mm = MiniMessage.miniMessage();
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         registerSotw(dispatcher);
+        registerUpdate(dispatcher);
+        com.minehx.hexa.HexaUpdater.watchStartup();
         dispatcher.register(
                 Commands.literal("hexa")
                         .requires(stack -> stack.getBukkitSender().hasPermission("hexa.admin"))
@@ -41,6 +43,19 @@ public class HexaCommands {
                                         .executes(ctx -> sendStats(ctx, StringArgumentType.getString(ctx, "type")))
                                 )
                         )
+        );
+    }
+
+    // Downloads the newest build from GitHub Releases and puts it in place of the running jar.
+    private static void registerUpdate(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(
+                Commands.literal("update")
+                        .requires(stack -> stack.getBukkitSender().hasPermission("hexa.update"))
+                        .executes(ctx -> {
+                            CommandSender sender = ctx.getSource().getBukkitSender();
+                            com.minehx.hexa.HexaUpdater.update(message -> sender.sendMessage(mm.deserialize(PREFIX + message)));
+                            return 1;
+                        })
         );
     }
 

@@ -1,0 +1,18 @@
+--- a/src/main/java/io/papermc/paper/command/PaperVersionCommand.java
++++ b/src/main/java/io/papermc/paper/command/PaperVersionCommand.java
+@@ -164,6 +_,15 @@
+ 
+     private CompletableFuture<ComputedVersion> fetchVersionMessage() {
+        return CompletableFuture.supplyAsync(() -> {
++           // Hexa start - framed version card
++           if (this.versionFetcher instanceof com.minehx.hexa.HexaVersionFetcher hexa) {
++               return new ComputedVersion(
++                   hexa.getFullVersionMessage().hoverEvent(Component.translatable("chat.copy.click", NamedTextColor.WHITE))
++                       .clickEvent(ClickEvent.copyToClipboard(Bukkit.getVersionMessage())),
++                   System.currentTimeMillis()
++               );
++           }
++           // Hexa end - framed version card
+            final Component message = Component.textOfChildren(
+                Component.text(Bukkit.getVersionMessage(), NamedTextColor.WHITE),
+                Component.newline(),
