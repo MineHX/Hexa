@@ -291,7 +291,10 @@ Which jar fits which kind of server, going by what each one is built for and wha
 | **Parkour / Adventure maps** | Few players, low tick time | Any of them · ⭐ *Minestom* (cheap instances) |
 | **Modded-style RPG / MMO** | Many custom mobs, plugin-heavy | **UniverseSpigot** › Hexa › Pufferfish+ (async pathfinding) · *Minestom* (possible, but a LOT of work) |
 
-**About Minestom.** [Minestom](https://github.com/Minestom/Minestom) isn't a server jar like the others: it's a free, open-source library for building a Minecraft server from scratch, with nothing from vanilla turned on until you add it. That makes each instance incredibly cheap, which is perfect for practice, lobbies, events and minigames where you spin up lots of small servers. The catch: no Bukkit, Spigot or Paper plugins, and you write the game yourself in code. For anything survival-like (SMP, Factions, Skyblock and so on) you'd be rebuilding Minecraft's gameplay by hand, so it's possible but a LOT of work.
+**About Minestom.** [Minestom](https://github.com/Minestom/Minestom) isn't a server jar like the others: it's a free, open-source library for building a Minecraft server from scratch, with nothing from vanilla turned on until you add it. That makes each instance incredibly cheap. Lots of small servers run on it, and so do some **very large** ones: think around 2,500 players on one server at 20 TPS. It's perfect for practice, lobbies, events and minigames where you spin up lots of small servers.
+
+> [!WARNING]
+> **Minestom does not support Bukkit, Spigot or Paper plugins, and it does not support modern anticheats.** Anticheats are the main concern: there's no Grim, Vulcan or anything like them to drop in, so you either write your own or go without. You also write the game itself in code. For anything survival-like (SMP, Factions, Skyblock and so on) you'd be rebuilding Minecraft's gameplay by hand, so it's possible, but a LOT of work.
 
 ### Are paid jars actually worth it?
 
