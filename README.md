@@ -96,6 +96,8 @@ Host: a [GravelHost](https://gravelhost.com) server in Dallas on an **AMD Ryzen 
 |---|---:|---|
 | 60 players: 21 AFK, 33 walking, 6 fighting | **0.33** | p99 0.71 to 0.88; was 1.18 at the start of this round (p93) |
 | 2,000 players in one spot (p108) | **19.4** | p50 17.5, p95 32.3; 0 wrong positions of 3,992,324 player pairs |
+| 2,000 players spread over 1,000×1,000 (p114) | **17.4** | p95 about 31; 0 wrong positions of 1,166,876 tracked pairs |
+| 1,000 players spread over 1,000×1,000 (p114) | **6.9** | p95 about 10; 0 wrong positions |
 | 1,000 players in one spot (p83) | **9.4** | opt-in parallel player ticks on 16 threads; 12.9 on one |
 
 ### How we got here
@@ -204,7 +206,7 @@ Honestly? A few reasons.
 
 ### Where we're coming from
 
-We're not a big company. MineHX is a few people who have been in the Minecraft server community for a long time, running servers, playing on them and watching them fall over. Every one of us has been there: a crowd shows up for an event, TPS drops, the chat fills with "lag??", and the fix on offer is a better machine or a premium jar.
+We're not a company at all. MineHX is a team: a few people who have been in the Minecraft server community for a long time, running servers, playing on them and watching them fall over. Every one of us has been there: a crowd shows up for an event, TPS drops, the chat fills with "lag??", and the fix on offer is a better machine or a premium jar.
 
 All we ever wanted was a Minecraft server that didn't run like crap and didn't cost north of $350 for something simple. So we built the thing we wished existed, measured every change, and now it's yours too.
 
@@ -238,9 +240,9 @@ We looked up every paid server jar we could find for Minecraft 1.21.x to 26.x, F
 | **TNT / explosions** | ✅ TNT merging; a chunk with 512+ block changes in one tick gets one chunk resend instead of hundreds of block packets | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
 | **Redstone** | Paper's Alternate Current option (no Hexa patch yet) | Paper's option | Paper's option | Paper's option | Paper's option | Paper's option | Paper's option |
 | **Falling blocks (sand, gravel)** | Nothing extra yet | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
-| **Hoppers & block entities** | ✅ Idle block entities sleep; compact ticker lists | ❔ | ❔ | ✅ Furnaces, brewing stands and spawners in heavy chunks tick on lane threads (hoppers stay on the region thread) | ❔ | ❔ | ❔ |
+| **Hoppers & block entities** | ✅ Furnaces, smokers, blast furnaces, brewing stands and campfires skip their ticks while not in use; compact ticker lists | ❔ | ❔ | ✅ Furnaces, brewing stands and spawners in heavy chunks tick on lane threads (hoppers stay on the region thread) | ❔ | ❔ | ❔ |
 | **Self-updating** | ✅ `/update` from GitHub | ❔ | Via host panel | ❔ | ❔ | ❔ | ❔ |
-| **Published benchmarks** | ✅ **2,000 in one spot: 19.4 ms, 20 TPS; 1,000 in one spot: 9.4 ms; 60 players: 0.33 ms** | None (testimonials: "over 1000 players") | None ("30% more performance" claim) | Claims 20 TPS with 16 cores split evenly, "4x more ticks per second", a region tick down from 200 ms to 13 ms (no player count given) | None ("1000+ players in one place" claim) | Claims 1,000 spread: 14.6 ms (19.6–20 TPS); 1,000 in a hub: 40 ms (19.6 TPS); 2,000 spread: 29.7 ms; 2,000 in a hub: 34.8 ms, showing only the nearest 16 players | None |
+| **Published benchmarks** | ✅ **2,000 spread: 17.4 ms; 2,000 in one spot: 19.4 ms; 1,000 spread: 6.9 ms; 1,000 in one spot: 9.4 ms; 60 players: 0.33 ms (all 20 TPS)** | None published. We've seen its performance first-hand: it handles about 2,000 players pretty easily | None ("30% more performance" claim) | Claims 20 TPS with 16 cores split evenly, "4x more ticks per second", a region tick down from 200 ms to 13 ms (no player count given) | None ("1000+ players in one place" claim) | Claims 1,000 spread: 14.6 ms (19.6–20 TPS); 1,000 in a hub: 40 ms (19.6 TPS); 2,000 spread: 29.7 ms; 2,000 in a hub: 34.8 ms, showing only the nearest 16 players | None |
 
 Our numbers come with their test setup (a GravelHost Ryzen 9 5950X, bot players) and the full history is in [Benchmarks](#benchmarks). The paid jars' numbers are their own claims, quoted as published; they don't say what hardware they used.
 
@@ -252,10 +254,10 @@ NusaSpigot is the only paid jar that publishes crowd tests like ours, so here th
 |---|---|---|
 | 1,000 players in one spot / 40×40 hub | **9.4** | 40 (19.6 TPS) |
 | 2,000 players in one spot / 40×40 hub | **19.4** | 34.8 (each player sees only the nearest 16) |
-| 1,000 players spread over 1,000×1,000 | not tested yet | 14.6 |
-| 2,000 players spread over 1,000×1,000 | not tested yet | 29.7 |
+| 1,000 players spread over 1,000×1,000 | **6.9** (20 TPS) | 14.6 |
+| 2,000 players spread over 1,000×1,000 | **17.4** (20 TPS) | 29.7 |
 
-Grain of salt: different hardware, different bots, and NusaSpigot's 2,000-player hub only sends each player their 16 nearest neighbours, while Hexa's test checked that every player saw all 1,999 others in the right place. We haven't run a spread-out test at these counts yet, so those rows are theirs alone for now.
+Grain of salt: different hardware, different bots, and NusaSpigot's 2,000-player hub only sends each player their 16 nearest neighbours, while Hexa's test checked that every player saw all 1,999 others in the right place. Our spread tests ran on December 13, 2026 on the same 5950X host: bots walked to random spots across a 1,000×1,000 area (the terrain was generated by a warm-up run first), and 0 of 1.17 million tracked player pairs were out of place.
 
 
 ### So why does anyone buy them?
@@ -268,7 +270,7 @@ To be fair, people pay for these jars for real reasons:
 - **Word of mouth.** When a big server says "we run X and hold 1,000 players", that carries weight, benchmarks or not.
 - **"Paid must be better."** Sometimes it is. Often it's the same free upstream with a price tag.
 
-Hexa's answer to the first two: open an [issue](https://github.com/burnet01/Hexa/issues) and we'll help, and every optimization is already on by default.
+Hexa's answer to the first two: open an [issue](https://github.com/burnet01/Hexa/issues) and we'll help, and every optimization we think is important is already turned on by default.
 
 #### I-it's not like we wanted to beat UniverseSpigot or anything!
 
@@ -302,9 +304,20 @@ Hexa is a fork of [**Pulse**](https://github.com/Pulse-MC/Pulse), created by Tiz
 
 Hexa also builds on [Purpur](https://github.com/PurpurMC/Purpur), [Paper](https://github.com/PaperMC/Paper) and Spigot. See [LICENSE.md](LICENSE.md).
 
+### Using Hexa's code
+
+- **Use it, fork it, change it, run it anywhere.** That's what it's here for.
+- **Credit us.** If you use Hexa's code, keep the credits to MineHX, Hexa and Pulse, with a link back to this repository.
+- **Don't resell it.** Hexa is free and we want it to stay that way, so please don't take it and sell it as a paid jar. Build on it, share it, just don't put a price tag on our work.
+
+Hexa is GPLv3 like everything it's built on, and the GPL itself is the legal license: anyone who shares a modified Hexa must also share its source under the GPL. The rules above are our terms for MineHX's own patches; see [LICENSE.md](LICENSE.md).
+
+> **MineHX is a team, not a company.** We're a group of people who build this in our spare time. There's no business, no paid tier and nothing for sale.
+
 ---
 
 <div align="center">
   <a href="https://minehx.com"><img src="assets/logo.png" alt="MineHX" width="120"></a><br>
-  <b>Hexa by <a href="https://minehx.com">MineHX</a></b>
+  <b>Hexa by <a href="https://minehx.com">MineHX</a></b><br>
+  <sub>MineHX is a team, not a company.</sub>
 </div>
