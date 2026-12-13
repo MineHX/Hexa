@@ -241,7 +241,7 @@ We looked up every paid server jar we could find for Minecraft 1.21.x to 26.x, F
 | **Redstone** | Paper's Alternate Current option (no Hexa patch yet) | Paper's option | Paper's option | Paper's option | Paper's option | Paper's option | Paper's option | ≈ Cached redstone power checks (about 60% fewer dispenser lookups) |
 | **Falling blocks (sand, gravel)** | Nothing extra yet | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ Optimized sand (WineSpigot techniques) |
 | **Hoppers & block entities** | ✅ Furnaces, smokers, blast furnaces, brewing stands and campfires skip their ticks while not in use; compact ticker lists | ❔ | ❔ | ✅ Furnaces, brewing stands and spawners in heavy chunks tick on lane threads (hoppers stay on the region thread) | ❔ | ❔ | ❔ | ≈ Optimized entities and spawners |
-| **Fixes and extras** | ✅ Lag Shield (lowers view and simulation distance during a lag spike, then restores it); SOTW grace period with a bossbar; hub mode; virtual block and entity API; mob AI modes; global spawner values; footstep, leaf decay and advancement toggles; startup config optimizer | ✅ Backported exploit fixes; AntiESP (section culling) | Async pathfinding and entity tracker "and more" | ✅ Compatibility layer for 114 reviewed plugins; thread census report; per-module kill switches | ❔ | ✅ Lag shield, hub mode, virtual block and entity API (Hexa's versions were inspired by these); guided setup | ✅ Lag watcher and lag analyzer; faster chunks; vanilla gameplay | ✅ Basic exploit fixes; Log4j patch; WorldEdit/FAWE command crash fixes; freecam fix; ≈ invisible regions, optimized protection blocks, cane script alerts, `caneRandomTickSpeed` gamerule, Forge mod check command, vanilla behavior options |
+| **Fixes and extras** | ✅ Lag Shield (lowers view and simulation distance during a lag spike, then restores it); SOTW grace period with a bossbar; hub mode; virtual block and entity API; mob AI modes; global spawner values; footstep, leaf decay and advancement toggles; startup config optimizer | ✅ Backported exploit fixes; AntiESP (section culling) | Async pathfinding and entity tracker "and more" | ✅ Compatibility layer for 114 reviewed plugins; thread census report; per-module kill switches | ❔ | ✅ Lag shield and hub mode (Hexa's versions were inspired by these); virtual block and entity API; guided setup | ✅ Lag watcher and lag analyzer; faster chunks; vanilla gameplay | ✅ Basic exploit fixes; Log4j patch; WorldEdit/FAWE command crash fixes; freecam fix; ≈ invisible regions, optimized protection blocks, cane script alerts, `caneRandomTickSpeed` gamerule, Forge mod check command, vanilla behavior options |
 | **Higher-tier extras** | None. There's only one tier and it's free | ✅ Plus ($60/month): custom features and patches, private API integrations, dedicated support, in-depth performance diagnosis, "additional performance solutions" | Comes with Pufferfish Host plans | Permanent license instead of 12 months | ❔ | ❔ | ❔ | ❔ |
 | **Self-updating** | ✅ `/update` from GitHub | ❔ | Via host panel | ❔ | ❔ | ❔ | ❔ | ❔ |
 | **Published benchmarks** | ✅ **2,000 spread: 17.4 ms; 2,000 in one spot: 19.4 ms; 1,000 spread: 6.9 ms; 1,000 in one spot: 9.4 ms; 60 players: 0.33 ms (all 20 TPS)** | None published. We've seen its performance first-hand: it handles about 2,000 players pretty easily | None ("30% more performance" claim) | Claims 1,000 players at 20 TPS with the load split evenly over 16 cores at about 26% use each, "4x more ticks per second", a region tick down from 200 ms to 13 ms | None ("1000+ players in one place" claim) | Claims 1,000 spread: 14.6 ms (19.6–20 TPS); 1,000 in a hub: 40 ms (19.6 TPS); 2,000 spread: 29.7 ms; 2,000 in a hub: 34.8 ms, showing only the nearest 16 players | None | ≈ Sister jar WineSpigot (1.12.1) vs. its previous build: cannons −71.7% tick time (15,138 to 4,278 ms across 8 cannons), players −30%, entities −10% |
@@ -258,22 +258,10 @@ NusaSpigot is the only paid jar that publishes crowd tests like ours, so here th
 | 2,000 players in one spot / 40×40 hub | **19.4** | 34.8 (each player sees only the nearest 16) |
 | 1,000 players spread over 1,000×1,000 | **6.9** (20 TPS) | 14.6 |
 | 2,000 players spread over 1,000×1,000 | **17.4** (20 TPS) | 29.7 |
-| Fixes and extras | Lag Shield, SOTW grace period, hub mode, virtual block and entity API, mob AI modes, global spawner values, footstep / leaf decay / advancement toggles, startup config optimizer, `/update` | A lag shield, hub mode and a virtual block and entity API like Hexa's (where we got the ideas), plus guided setup, live TPS/MSPT monitoring and per-module controls |
+| Fixes and extras | Lag Shield, SOTW grace period, hub mode, virtual block and entity API, mob AI modes, global spawner values, footstep / leaf decay / advancement toggles, startup config optimizer, `/update` | A lag shield and hub mode like Hexa's (where we got those ideas), a virtual block and entity API, plus guided setup, live TPS/MSPT monitoring and per-module controls |
 
 Grain of salt: different hardware, different bots, and NusaSpigot's 2,000-player hub only sends each player their 16 nearest neighbours, while Hexa's test checked that every player saw all 1,999 others in the right place. Our spread tests ran on December 13, 2026 on the same 5950X host: bots walked to random spots across a 1,000×1,000 area (the terrain was generated by a warm-up run first), and 0 of 1.17 million tracked player pairs were out of place.
 
-
-### So why does anyone buy them?
-
-To be fair, people pay for these jars for real reasons:
-
-- **Someone to message.** A paid license usually comes with a Discord ticket and a person who answers it.
-- **It's tuned for you.** You drop in the jar and the settings are already aggressive. No reading configs.
-- **Niche features.** Fast crystals, 1.8 combat and anti-ESP matter a lot to some PvP networks, and the free jars rarely have them.
-- **Word of mouth.** When a big server says "we run X and hold 1,000 players", that carries weight, benchmarks or not.
-- **"Paid must be better."** Sometimes it is. Often it's the same free upstream with a price tag.
-
-Hexa's answer to the first two: open an [issue](https://github.com/burnet01/Hexa/issues) and we'll help, and every optimization we think is important is already turned on by default.
 
 ### Are paid jars actually worth it?
 
@@ -283,10 +271,17 @@ Honestly? **Sometimes, yes.** A good paid jar is real work by people who know wh
 
 **Paid is worth it when:**
 
-- You run a big network and a bad night costs you more than the license does.
-- You don't have a developer on staff and want someone to message when something breaks.
-- You need a niche feature the free jars don't have, like fast crystals, 1.8 combat or switchable cannon mechanics.
-- You want the jar tuned for you, not a config to read.
+- **You want someone to message.** A paid license usually comes with a Discord ticket and a person who answers it. If you don't have a developer on staff, that's worth a lot.
+- **You want it tuned for you.** Drop in the jar and the settings are already aggressive. No reading configs.
+- **You need a niche feature.** Fast crystals, 1.8 combat, anti-ESP or switchable cannon mechanics matter a lot to some PvP and factions networks, and the free jars rarely have them.
+- **A bad night costs more than the license.** On a big network, one laggy event can cost you more players than the jar costs.
+
+**Reasons that aren't enough on their own:**
+
+- **Word of mouth.** When a big server says "we run X and hold 1,000 players", that carries weight, but ask for the numbers anyway.
+- **"Paid must be better."** Sometimes it is. Often it's the same free upstream with a price tag.
+
+Hexa's answer to the first two reasons: open an [issue](https://github.com/burnet01/Hexa/issues) and we'll help, and every optimization we think is important is already turned on by default.
 
 **Free is enough when:**
 
@@ -306,7 +301,7 @@ Honestly? **Sometimes, yes.** A good paid jar is real work by people who know wh
 
 **What we learned from them:**
 
-Paid jars showed us what was possible. UniverseSpigot proved a single server can hold thousands of players smoothly, and that gave us a bar to chase. The Folia-based jars showed how far threading can go, the factions jars showed that TNT, sand and cannons deserve their own work, and NusaSpigot gave us the ideas behind Hexa's lag shield, hub mode and virtual block and entity API. Hexa wouldn't be what it is without people setting that bar first. Thank you.
+Paid jars showed us what was possible. UniverseSpigot proved a single server can hold thousands of players smoothly, and that gave us a bar to chase. The Folia-based jars showed how far threading can go, the factions jars showed that TNT, sand and cannons deserve their own work, and NusaSpigot gave us the ideas behind Hexa's lag shield and hub mode. Hexa wouldn't be what it is without people setting that bar first. Thank you.
 
 
 #### I-it's not like we wanted to beat UniverseSpigot or anything!
