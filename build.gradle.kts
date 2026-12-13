@@ -76,6 +76,11 @@ subprojects {
 
     extensions.configure<PublishingExtension> {
         repositories {
+            // A Maven repository in a folder. CI publishes the API here and serves it with GitHub Pages:
+            // ./gradlew :hexa-api:publishAllPublicationsToPagesRepository
+            maven(rootProject.layout.buildDirectory.dir("maven-repo")) {
+                name = "pages"
+            }
             maven("https://maven.minehx.com/snapshots") {
                 name = "hexa"
 

@@ -1,147 +1,168 @@
-name: Hexa Pipeline
+name: Hexa Build
+
+# Builds Hexa with only GitHub features, no servers of our own.
+# - Every push to main: build, publish a GitHub Release (tag <mc version>-b<build>), keep only the newest
+#   5 releases, and refresh the Maven repository on GitHub Pages.
+# - Pull requests: build only, the jars are attached to the run.
+# - "Run workflow" button: same as a push to main, for a rebuild without a commit.
+#
+# One-time setup: Settings > Pages > Build and deployment > Source: "GitHub Actions".
+# Until then the Maven step is skipped with a warning and the build still passes.
 
 on:
   push:
     branches: [ "main" ]
-
+  pull_request:
   workflow_dispatch:
-    inputs:
-      version:
-        description: 'Release Version'
-        required: true
-        default: '1.21.11'
-      changelog:
-        description: 'Changelog'
-        required: true
-        type: string
-        default: '- Initial Release'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Queue pushes to main so every commit gets its release; drop outdated pull request builds.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+  KEEP_RELEASES: 5
 
 jobs:
-  build-and-deploy:
-    if: >
-      github.event_name == 'workflow_dispatch' ||
-      contains(github.event.head_commit.message, '[hexa:devbuild')
-
+  build:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      mc_version: ${{ steps.files.outputs.mc_version }}
 
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Configure Metadata
-        id: meta
-        run: |
-          MODE="devbuild"
-          VERSION="1.21.11"
-          
-          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
-            MODE="release"
-            VERSION="${{ inputs.version }}"
-          
-            echo "MANUAL_CHANGELOG<<EOF" >> $GITHUB_ENV
-            echo "${{ inputs.changelog }}" | sed 's/<n>/\n/g' >> $GITHUB_ENV
-            echo "EOF" >> $GITHUB_ENV
-
-          else
-            MSG="${{ github.event.head_commit.message }}"
-            if [[ "$MSG" == *"[hexa:devbuild:"* ]]; then
-               CUSTOM=$(echo "$MSG" | sed -n 's/.*\[hexa:devbuild:\([^]]*\)\].*/\1/p')
-               if [ ! -z "$CUSTOM" ]; then VERSION="$CUSTOM"; fi
-            fi
-          
-            COMMIT_MSG=$(echo "$MSG" | tr -d '"' | head -n 1)
-            echo "MANUAL_CHANGELOG=$COMMIT_MSG" >> $GITHUB_ENV
-          fi
-
-          echo "mode=$MODE" >> $GITHUB_OUTPUT
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-
-      - name: Setup JDK 21
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      # Caches Gradle's own files: dependencies, wrapper and build cache.
+      - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: false
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
-      - name: Configure Git Identity
+      # Caches paperweight's decompiled and patched Minecraft, Paper and Purpur sources, the slowest part
+      # of a cold build. They only change when the Purpur commit or Minecraft version changes.
+      - name: Cache paperweight
+        uses: actions/cache@v4
+        with:
+          path: .gradle/caches/paperweight
+          key: paperweight-${{ runner.os }}-${{ hashFiles('gradle.properties', 'build.gradle.kts') }}
+          restore-keys: paperweight-${{ runner.os }}-
+
+      # paperweight applies patches with git, which needs an identity.
+      - name: Configure git identity
         run: |
           git config --global user.email "builder@minehx.com"
           git config --global user.name "MineHX Builder"
 
-      - name: Make gradlew executable
-        run: chmod +x ./gradlew
-
-      - name: Apply Patches
+      - name: Apply patches
         run: ./gradlew applyAllPatches --build-cache --stacktrace
 
-      - name: Build Paperclip Jar
+      - name: Build server jar
         env:
           BUILD_NUMBER: ${{ github.run_number }}
         run: ./gradlew createMojmapPaperclipJar --build-cache --stacktrace
 
-      - name: Publish API to Maven
-        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
-        env:
-          REPO_USERNAME: github-actions
-          REPO_PASSWORD: ${{ secrets.MAVEN_TOKEN }}
-        run: ./gradlew :hexa-api:publish
+      - name: Publish API to the build folder
+        run: ./gradlew :hexa-api:publishAllPublicationsToPagesRepository --build-cache --stacktrace
 
-      - name: Prepare Artifact
-        id: prepare_file
+      - name: Name the files
+        id: files
         run: |
-          JAR_FILE=$(find . -type f -name "*paperclip*.jar" | head -n 1)
-          
-          if [ -z "$JAR_FILE" ]; then
-            exit 1
-          fi
-          
-          if [ "${{ steps.meta.outputs.mode }}" == "release" ]; then
-             FILENAME="Hexa-${{ steps.meta.outputs.version }}-b${{ github.run_number }}.jar"
-          else
-             FILENAME="HexaDev-${{ steps.meta.outputs.version }}-b${{ github.run_number }}.jar"
-          fi
-          
-          NEW_PATH="release/$FILENAME"
-          mkdir -p release
-          mv "$JAR_FILE" "$NEW_PATH"
-          
-          echo "file_path=$NEW_PATH" >> $GITHUB_OUTPUT
-          echo "file_name=$FILENAME" >> $GITHUB_OUTPUT
+          MC=$(grep '^mcVersion=' gradle.properties | cut -d= -f2)
+          JAR=$(ls hexa-server/build/libs/hexa-paperclip-*-mojmap.jar | head -n 1)
+          API=$(ls hexa-api/build/libs/hexa-api-*.jar | grep -v -e sources -e javadoc | head -n 1)
+          [ -n "$MC" ] && [ -n "$JAR" ] && [ -n "$API" ] || { echo "::error::build output not found"; exit 1; }
+          mkdir -p dist
+          cp "$JAR" "dist/Hexa-$MC-b${{ github.run_number }}.jar"
+          cp "$API" "dist/$(basename "$API")"
+          echo "mc_version=$MC" >> "$GITHUB_OUTPUT"
 
-      - name: Upload DevBuild
-        if: steps.meta.outputs.mode == 'devbuild'
-        env:
-          API_URL: "https://api.minehx.com/devbuild"
-          API_TOKEN: ${{ secrets.HEXA_API_TOKEN }}
-          FILE_PATH: ${{ steps.prepare_file.outputs.file_path }}
-        run: |
-          curl -v -X POST "$API_URL" \
-            -H "Authorization: Bearer $API_TOKEN" \
-            -F "version=${{ steps.meta.outputs.version }}" \
-            -F "build_id=${{ github.run_number }}" \
-            -F "commit_hash=${{ github.sha }}" \
-            -F "author=${{ github.actor }}" \
-            -F "commit_message=$MANUAL_CHANGELOG" \
-            -F "platform=Hexa" \
-            -F "file=@$FILE_PATH"
+      - name: Attach jars to the run
+        uses: actions/upload-artifact@v4
+        with:
+          name: hexa-build-${{ github.run_number }}
+          path: dist/
+          retention-days: 14
 
-      - name: Upload Release
-        if: steps.meta.outputs.mode == 'release'
+      - name: Attach Maven repository
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/maven-repo
+
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: hexa-build-${{ github.run_number }}
+          path: dist
+
+      - name: Publish the release
         env:
-          API_URL: "https://api.minehx.com/release"
-          API_TOKEN: ${{ secrets.HEXA_API_TOKEN }}
-          FILE_PATH: ${{ steps.prepare_file.outputs.file_path }}
+          GH_TOKEN: ${{ github.token }}
+          MC: ${{ needs.build.outputs.mc_version }}
+          BUILD: ${{ github.run_number }}
         run: |
-          curl -v -X POST "$API_URL" \
-            -H "Authorization: Bearer $API_TOKEN" \
-            -F "version=${{ steps.meta.outputs.version }}" \
-            -F "build_id=${{ github.run_number }}" \
-            -F "platform=Hexa" \
-            -F "changelog=$MANUAL_CHANGELOG" \
-            -F "file=@$FILE_PATH"
+          TAG="$MC-b$BUILD"
+          PREVIOUS=$(gh release list --exclude-drafts --limit 1 --json tagName -q '.[0].tagName')
+          {
+            echo "## Download"
+            echo
+            echo "Download **Hexa-$MC-b$BUILD.jar** from the Assets below, or always get the newest build from the [Releases tab](https://github.com/$GITHUB_REPOSITORY/releases/latest)."
+            echo "Run it like any Purpur or Paper jar: \`java -jar Hexa-$MC-b$BUILD.jar nogui\`."
+            echo
+            echo "Only the newest $KEEP_RELEASES builds are kept here."
+            echo
+            echo "## Changes"
+            echo
+            if [ -n "$PREVIOUS" ] && git rev-parse -q --verify "refs/tags/$PREVIOUS" >/dev/null; then
+              git log --no-merges --format='- %s (%h)' "$PREVIOUS..$GITHUB_SHA"
+            else
+              git log --no-merges --format='- %s (%h)' -1 "$GITHUB_SHA"
+            fi
+          } > notes.md
+          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --latest \
+            --title "Hexa $MC build $BUILD" --notes-file notes.md
+
+      - name: Keep only the newest releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --exclude-drafts --limit 200 --json tagName,createdAt \
+            -q "sort_by(.createdAt) | reverse | .[$KEEP_RELEASES:] | .[].tagName" |
+          while read -r old; do
+            echo "Deleting old release $old"
+            gh release delete "$old" --yes --cleanup-tag
+          done
+
+  maven-pages:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    # Pages must be switched on once in the repository settings; until then this job warns instead of failing.
+    continue-on-error: true
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Deploy the Maven repository to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4

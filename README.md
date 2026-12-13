@@ -8,7 +8,8 @@
 **Hexa** is a high-performance Minecraft server built to hold large player counts at low tick times. It combines smart packet batching with deep tick-level optimizations: heavy work is spread evenly across ticks, idle players and mobs rest, and worlds, players and pathfinding run in parallel.
 
 [![Website](https://img.shields.io/badge/Website-minehx.com-333333?style=for-the-badge&logo=google-chrome&logoColor=007bff)](https://minehx.com)
-[![Documentation](https://img.shields.io/badge/Java-Docs-333333?style=for-the-badge&logo=openjdk&logoColor=white&labelColor=ED8B00)](https://jd.minehx.com)
+[![Build](https://img.shields.io/github/actions/workflow/status/burnet01/Hexa/build.yml?branch=main&style=for-the-badge&label=Build)](https://github.com/burnet01/Hexa/actions/workflows/build.yml)
+[![Download](https://img.shields.io/github/v/release/burnet01/Hexa?style=for-the-badge&logo=github&label=Download&color=333333)](https://github.com/burnet01/Hexa/releases/latest)
 
 </div>
 
@@ -22,7 +23,7 @@ Hexa replaces standard protocol handling with a smart batching system and rework
 
 Hexa is a drop-in replacement for Purpur. Download the latest JAR from our website and run it just like you would run a standard Purpur server.
 
-* Latest Builds: [minehx.com](https://minehx.com)
+**Download Hexa from the [Releases tab](https://github.com/burnet01/Hexa/releases/latest).** Every push to `main` is built and published there automatically as `Hexa-<version>-b<build>.jar`. The newest 5 builds are kept.
 
 Switching from Pulse? Your `pulse.yml` is renamed to `hexa.yml` on first start. The admin command is now `/hexa`, and permissions are `hexa.*`.
 
@@ -33,18 +34,22 @@ Switching from Pulse? Your `pulse.yml` is renamed to `hexa.yml` on first start. 
 Hexa provides a specialized API for advanced networking control and virtual entity/block management.
 
 ### Maven Repository
-Add this to your project to access the Hexa API:
+The Hexa API is published to a Maven repository on GitHub Pages; no login needed. It also needs PaperMC's repository, which hosts the API's own dependencies, as Paper's API does:
 
 ```xml
 <repository>
-    <id>minehx-repo</id>
-    <url>https://maven.minehx.com/snapshots</url>
+    <id>hexa</id>
+    <url>https://burnet01.github.io/Hexa/</url>
+</repository>
+<repository>
+    <id>papermc</id>
+    <url>https://repo.papermc.io/repository/maven-public/</url>
 </repository>
 
 <dependency>
     <groupId>com.minehx.hexa</groupId>
     <artifactId>hexa-api</artifactId>
-    <version>1.21.11-SNAPSHOT</version>
+    <version>1.21.11-R0.1-SNAPSHOT</version>
     <scope>provided</scope>
 </dependency>
 ```
@@ -52,15 +57,16 @@ Add this to your project to access the Hexa API:
 ### Gradle (Kotlin DSL)
 ```kotlin
 repositories {
-    maven("https://maven.minehx.com/snapshots")
+    maven("https://burnet01.github.io/Hexa/")
+    maven("https://repo.papermc.io/repository/maven-public/")
 }
 
 dependencies {
-    compileOnly("com.minehx.hexa:hexa-api:1.21.11-SNAPSHOT")
+    compileOnly("com.minehx.hexa:hexa-api:1.21.11-R0.1-SNAPSHOT")
 }
 ```
 
-* API Javadocs: [jd.minehx.com](https://jd.minehx.com)
+* The API jar is attached to every [release](https://github.com/burnet01/Hexa/releases). The Maven repository above also has its sources and Javadoc jars.
 
 ---
 
