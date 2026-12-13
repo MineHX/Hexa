@@ -152,6 +152,8 @@ public class ConfigManager {
     public static boolean sharePaletteFactory = true;
     public static boolean skipUnheardPhysicsEvents = true;
     public static boolean skipNoopNeighbourUpdates = true;
+    public static boolean explosionBlockCache = true;
+    public static boolean cannonsLoadChunks = false;
     public static boolean restTicks = true;
     public static boolean boundViewerGroups = true;
     public static boolean reusePairingAttributes = true;
@@ -594,6 +596,12 @@ public class ConfigManager {
             skipNoopNeighbourUpdates = new Setting<>(config, "performance.block-updates.skip-noop-neighbour-updates", true)
                     .validateType(Boolean.class)
                     .get();
+            explosionBlockCache = new Setting<>(config, "performance.explosions.block-cache", true)
+                    .validateType(Boolean.class)
+                    .get();
+            cannonsLoadChunks = new Setting<>(config, "cannons.load-chunks", false)
+                    .validateType(Boolean.class)
+                    .get();
             groupTurns = new Setting<>(config, "performance.group-turns", true)
                     .validateType(Boolean.class)
                     .get();
@@ -882,6 +890,13 @@ public class ConfigManager {
               max-nearby-entities: -1
               required-player-range: -1
               spawn-range: -1
+
+            # Cannons (factions).
+            cannons:
+              # Primed TNT and falling blocks keep the chunks around them loaded and ticking while they exist, like
+              # ender pearls do. Cannons keep firing after everyone has left, and shots don't freeze at the edge of the
+              # loaded area. Changes vanilla behaviour, so it's off by default.
+              load-chunks: false
 
             # Advancements
             advancements:
@@ -1174,6 +1189,12 @@ public class ConfigManager {
                 # blocks that react are updated as before, and so is everything while a plugin listens for
                 # BlockPhysicsEvent.
                 skip-noop-neighbour-updates: true
+
+              # Explosions.
+              explosions:
+                # Look up the blocks a blast reaches in a flat array around its centre instead of a hash map, and read
+                # block resistance without boxing it. Same blast, same blocks destroyed.
+                block-cache: true
             
               # Chunk sending.
               chunk-loading:

@@ -1,0 +1,67 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sun, 13 Dec 2026 17:35:00 -0600
+Subject: [PATCH] Cannons load chunks
+
+Optional (off by default, cannons.load-chunks): primed TNT and falling
+blocks keep the chunks around them loaded and ticking while they exist,
+the way vanilla ender pearls do. A hexa_cannon ticket (radius 2, 40
+ticks) is placed on the entity's chunk when it changes chunk and
+refreshed one tick before it expires, and the world's empty timer is
+reset so entities keep ticking with nobody online. Cannons keep working
+after their owners leave, and shots no longer freeze at the edge of the
+loaded area.
+
+diff --git a/net/minecraft/server/level/TicketType.java b/net/minecraft/server/level/TicketType.java
+index 6d5bfc6e26932ba1d22b339b4bcadd2cce00c989..354a78f4ef3dfa3fb45f0e01a4ee2c3640c0dba2 100644
+--- a/net/minecraft/server/level/TicketType.java
++++ b/net/minecraft/server/level/TicketType.java
+@@ -62,6 +62,7 @@ public final class TicketType<T> implements ca.spottedleaf.moonrise.patches.chun
+     public static final TicketType FORCED = register("forced", NO_TIMEOUT, FLAG_PERSIST | FLAG_LOADING | FLAG_SIMULATION | FLAG_KEEP_DIMENSION_ACTIVE);
+     public static final TicketType PORTAL = register("portal", 300L, FLAG_PERSIST | FLAG_LOADING | FLAG_SIMULATION | FLAG_KEEP_DIMENSION_ACTIVE);
+     public static final TicketType ENDER_PEARL = register("ender_pearl", 40L, FLAG_LOADING | FLAG_SIMULATION | FLAG_KEEP_DIMENSION_ACTIVE);
++    public static final TicketType HEXA_CANNON = register("hexa_cannon", 40L, FLAG_LOADING | FLAG_SIMULATION | FLAG_KEEP_DIMENSION_ACTIVE); // Hexa - cannons load chunks
+     public static final TicketType UNKNOWN = register("unknown", 1L, FLAG_CAN_EXPIRE_IF_UNLOADED | FLAG_LOADING);
+     public static final TicketType PLUGIN = register("plugin", NO_TIMEOUT, FLAG_LOADING | FLAG_SIMULATION); // CraftBukkit
+     public static final TicketType POST_TELEPORT = register("post_teleport", 5L, FLAG_LOADING | FLAG_SIMULATION); // Paper
+diff --git a/net/minecraft/world/entity/item/FallingBlockEntity.java b/net/minecraft/world/entity/item/FallingBlockEntity.java
+index 51f1b141f5f2abd96d36d3ea1954f8dded936506..4d87d3dea91cc46f366dc1cc0180def068ce807e 100644
+--- a/net/minecraft/world/entity/item/FallingBlockEntity.java
++++ b/net/minecraft/world/entity/item/FallingBlockEntity.java
+@@ -145,6 +145,8 @@ public class FallingBlockEntity extends Entity {
+         return 0.04;
+     }
+ 
++    public com.minehx.hexa.Cannons.@Nullable Ticket hexa$cannonTicket; // Hexa - cannons load chunks
++
+     @Override
+     public void tick() {
+         if (this.blockState.isAir()) {
+@@ -165,6 +167,7 @@ public class FallingBlockEntity extends Entity {
+             }
+             // Paper end - Configurable falling blocks height nerf
+             this.handlePortal();
++            if (com.minehx.hexa.ConfigManager.cannonsLoadChunks && this.isAlive() && this.level() instanceof ServerLevel hexaLevel) this.hexa$cannonTicket = com.minehx.hexa.Cannons.keepLoaded(hexaLevel, this, this.hexa$cannonTicket); // Hexa - cannons load chunks
+             if (this.level() instanceof ServerLevel serverLevel && (this.isAlive() || this.forceTickAfterTeleportToDuplicate)) {
+                 BlockPos blockPos = this.blockPosition();
+                 boolean flag = this.blockState.getBlock() instanceof ConcretePowderBlock;
+diff --git a/net/minecraft/world/entity/item/PrimedTnt.java b/net/minecraft/world/entity/item/PrimedTnt.java
+index d1245a3f8e32b78602c3bde6d853f886d8f13a1a..05c47d3c6610503540936c561a7a988e7cd4d7de 100644
+--- a/net/minecraft/world/entity/item/PrimedTnt.java
++++ b/net/minecraft/world/entity/item/PrimedTnt.java
+@@ -66,6 +66,7 @@ public class PrimedTnt extends Entity implements TraceableEntity {
+         return this.usedPortal;
+     }
+     // Hexa end - TNT merging
++    public com.minehx.hexa.Cannons.@Nullable Ticket hexa$cannonTicket; // Hexa - cannons load chunks
+     public boolean isIncendiary = false; // CraftBukkit
+ 
+     public PrimedTnt(EntityType<? extends PrimedTnt> type, Level level) {
+@@ -143,6 +144,7 @@ public class PrimedTnt extends Entity implements TraceableEntity {
+             }
+         }
+         if (!this.isRemoved() && com.minehx.hexa.ConfigManager.tntMerge && this.level() instanceof ServerLevel hexaLevel) hexaLevel.hexa$tntTicked.add(this); // Hexa - TNT merging
++        if (!this.isRemoved() && com.minehx.hexa.ConfigManager.cannonsLoadChunks && this.level() instanceof ServerLevel hexaLevel) this.hexa$cannonTicket = com.minehx.hexa.Cannons.keepLoaded(hexaLevel, this, this.hexa$cannonTicket); // Hexa - cannons load chunks
+         // Paper start - Option to prevent TNT from moving in water
+         if (!this.isRemoved() && this.wasTouchingWater && this.level().paperConfig().fixes.preventTntFromMovingInWater) {
+             this.hurtMarked = true;

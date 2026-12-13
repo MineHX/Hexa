@@ -1,0 +1,164 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sun, 13 Dec 2026 17:30:00 -0600
+Subject: [PATCH] Explosion block cache
+
+calculateExplodedPositions was about a quarter of the tick in
+VoxelBench's explosion test on dallas-node, most of it in the per-block
+cache: a Long2ObjectOpenHashMap lookup (and rehashes) for every block a
+ray reaches, and a boxed Optional<Float> for every block's resistance.
+
+- Blocks within reach of the blast (a ray loses at least 0.225 power
+  per 0.3 block step, so radius * 1.3 / 0.225 * 0.3 blocks, plus a
+  margin) are cached in a flat array indexed by their offset from the
+  centre. The array is kept per thread and reused by the next explosion;
+  only the used part is cleared. Blocks outside it (entity sight lines,
+  very large explosions) and explosions started from inside another one
+  still use the map.
+- When the explosion uses the default damage calculator and its source
+  keeps Entity#getBlockExplosionResistance (TNT, creepers, crystals,
+  fireballs: everything but wither skulls and TNT minecarts), the
+  resistance is read straight from the block and fluid, without the
+  Optional.
+
+Same rays, same random numbers, same blocks destroyed.
+Toggle: performance.explosions.block-cache.
+
+diff --git a/net/minecraft/world/level/ServerExplosion.java b/net/minecraft/world/level/ServerExplosion.java
+index bcbf7daa2c2b7941ab7cb333de15494969ca665c..ceeb6240af85414293d9a4502c552dff89301b40 100644
+--- a/net/minecraft/world/level/ServerExplosion.java
++++ b/net/minecraft/world/level/ServerExplosion.java
+@@ -107,9 +107,88 @@ public class ServerExplosion implements Explosion {
+     private ca.spottedleaf.moonrise.patches.collisions.ExplosionBlockCache[] directMappedBlockCache;
+     private BlockPos.MutableBlockPos mutablePos;
+ 
++    // Hexa start - explosion block cache
++    // Blocks around the centre are cached in a flat array indexed by their offset from the centre instead of a hash map:
++    // no hashing, boxing or rehashing for the ~thousands of block reads a TNT blast does. The array is reused between
++    // explosions on the same thread. Blocks outside the box (large explosions, entity sight lines) still use the map.
++    private static final int HEXA_MAX_CACHE_REACH = 16;
++    private static final class HexaCacheHolder {
++        ca.spottedleaf.moonrise.patches.collisions.ExplosionBlockCache[] cache = new ca.spottedleaf.moonrise.patches.collisions.ExplosionBlockCache[0];
++        boolean inUse;
++    }
++    private static final ThreadLocal<HexaCacheHolder> HEXA_CACHE = ThreadLocal.withInitial(HexaCacheHolder::new);
++    private ca.spottedleaf.moonrise.patches.collisions.ExplosionBlockCache @Nullable [] hexa$cache;
++    private @Nullable HexaCacheHolder hexa$cacheHolder;
++    private int hexa$cacheMinX, hexa$cacheMinY, hexa$cacheMinZ, hexa$cacheWidth;
++    // The source's block resistance hook is the plain vanilla one, so resistance only depends on the block state.
++    private boolean hexa$plainResistance;
++
++    private void hexa$openCache() {
++        if (!com.minehx.hexa.ConfigManager.explosionBlockCache) return;
++        // a ray loses at least 0.225 power per 0.3 block step, so it can't get further than this from the centre
++        final int reach = Mth.ceil(this.radius * 1.3F / 0.225F * 0.3F) + 2;
++        if (!(reach > 0 && reach <= HEXA_MAX_CACHE_REACH)) return;
++        final HexaCacheHolder holder = HEXA_CACHE.get();
++        if (holder.inUse) return; // an explosion started from inside another one (plugins): use the map
++        final int width = reach * 2 + 1;
++        final int size = width * width * width;
++        if (holder.cache.length < size) holder.cache = new ca.spottedleaf.moonrise.patches.collisions.ExplosionBlockCache[size];
++        holder.inUse = true;
++        this.hexa$cacheHolder = holder;
++        this.hexa$cache = holder.cache;
++        this.hexa$cacheWidth = width;
++        this.hexa$cacheMinX = Mth.floor(this.center.x) - reach;
++        this.hexa$cacheMinY = Mth.floor(this.center.y) - reach;
++        this.hexa$cacheMinZ = Mth.floor(this.center.z) - reach;
++    }
++
++    private void hexa$closeCache() {
++        final HexaCacheHolder holder = this.hexa$cacheHolder;
++        if (holder == null) return;
++        final int width = this.hexa$cacheWidth;
++        java.util.Arrays.fill(holder.cache, 0, width * width * width, null);
++        holder.inUse = false;
++        this.hexa$cacheHolder = null;
++        this.hexa$cache = null;
++    }
++
++    // true when the entity class keeps Entity#getBlockExplosionResistance (returns the block's own resistance)
++    private static final ClassValue<Boolean> HEXA_PLAIN_RESISTANCE = new ClassValue<>() {
++        @Override
++        protected Boolean computeValue(final Class<?> type) {
++            try {
++                return type.getMethod("getBlockExplosionResistance", Explosion.class, net.minecraft.world.level.BlockGetter.class, BlockPos.class, BlockState.class, FluidState.class, float.class).getDeclaringClass() == Entity.class;
++            } catch (final ReflectiveOperationException | RuntimeException ex) {
++                return Boolean.FALSE;
++            }
++        }
++    };
++
++    private float hexa$resistance(final BlockPos pos, final BlockState blockState, final FluidState fluidState) {
++        if (this.hexa$plainResistance) {
++            // same as ExplosionDamageCalculator#getBlockExplosionResistance, without the boxed Optional
++            return blockState.isAir() && fluidState.isEmpty() ? ZERO_RESISTANCE : Math.max(blockState.getBlock().getExplosionResistance(), fluidState.getExplosionResistance());
++        }
++        return this.damageCalculator.getBlockExplosionResistance((Explosion)(Object)this, this.level, pos, blockState, fluidState).orElse(ZERO_RESISTANCE);
++    }
++    // Hexa end - explosion block cache
++
+     private ca.spottedleaf.moonrise.patches.collisions.ExplosionBlockCache getOrCacheExplosionBlock(final int x, final int y, final int z,
+                                                                                                     final long key, final boolean calculateResistance) {
+-        ca.spottedleaf.moonrise.patches.collisions.ExplosionBlockCache ret = this.blockCache.get(key);
++        // Hexa start - explosion block cache
++        int hexaIndex = -1;
++        final ca.spottedleaf.moonrise.patches.collisions.ExplosionBlockCache[] hexaCache = this.hexa$cache;
++        if (hexaCache != null) {
++            final int width = this.hexa$cacheWidth;
++            final int dx = x - this.hexa$cacheMinX, dy = y - this.hexa$cacheMinY, dz = z - this.hexa$cacheMinZ;
++            if ((dx | dy | dz) >= 0 && dx < width && dy < width && dz < width) {
++                hexaIndex = (dy * width + dz) * width + dx;
++                final ca.spottedleaf.moonrise.patches.collisions.ExplosionBlockCache cached = hexaCache[hexaIndex];
++                if (cached != null) return cached;
++            }
++        }
++        ca.spottedleaf.moonrise.patches.collisions.ExplosionBlockCache ret = hexaIndex >= 0 ? null : this.blockCache.get(key);
++        // Hexa end - explosion block cache
+         if (ret != null) {
+             return ret;
+         }
+@@ -132,15 +211,16 @@ public class ServerExplosion implements Explosion {
+             BlockState blockState = ((ca.spottedleaf.moonrise.patches.getblock.GetBlockChunk)chunk).moonrise$getBlock(x, y, z);
+             FluidState fluidState = blockState.getFluidState();
+ 
+-            Optional<Float> resistance = !calculateResistance ? Optional.empty() : this.damageCalculator.getBlockExplosionResistance((Explosion)(Object)this, this.level, pos, blockState, fluidState);
++            final float resistance = !calculateResistance ? ZERO_RESISTANCE : this.hexa$resistance(pos, blockState, fluidState); // Hexa - explosion block cache
+ 
+             ret = new ca.spottedleaf.moonrise.patches.collisions.ExplosionBlockCache(
+                     key, pos, blockState, fluidState,
+-                    (resistance.orElse(ZERO_RESISTANCE).floatValue() + 0.3f) * 0.3f,
++                    (resistance + 0.3f) * 0.3f, // Hexa - explosion block cache
+                     false
+             );
+         }
+ 
++        if (hexaIndex >= 0) hexaCache[hexaIndex] = ret; else // Hexa - explosion block cache
+         this.blockCache.put(key, ret);
+ 
+         return ret;
+@@ -324,6 +404,7 @@ public class ServerExplosion implements Explosion {
+         this.blockInteraction = blockInteraction;
+         this.damageSource = damageSource == null ? level.damageSources().explosion(this) : damageSource;
+         this.damageCalculator = damageCalculator == null ? this.makeDamageCalculator(source) : damageCalculator;
++        this.hexa$plainResistance = damageCalculator == null && (source == null || HEXA_PLAIN_RESISTANCE.get(source.getClass())); // Hexa - explosion block cache
+         // Paper start - add yield
+         this.yield = this.blockInteraction == Explosion.BlockInteraction.DESTROY_WITH_DECAY ? 1.0F / this.radius : 1.0F;
+         this.yield = Double.isFinite(this.yield) ? this.yield : 0; // Paper - Don't allow infinite default yields
+@@ -640,6 +721,8 @@ public class ServerExplosion implements Explosion {
+         this.directMappedBlockCache = new ca.spottedleaf.moonrise.patches.collisions.ExplosionBlockCache[BLOCK_EXPLOSION_CACHE_WIDTH * BLOCK_EXPLOSION_CACHE_WIDTH * BLOCK_EXPLOSION_CACHE_WIDTH];
+         this.mutablePos = new BlockPos.MutableBlockPos();
+         // Paper end - collision optimisations
++        this.hexa$openCache(); // Hexa - explosion block cache
++        try { // Hexa - explosion block cache
+         // Purpur start - add PreExplodeEvents
+         if (this.source != null) {
+             Location location = new Location(this.level.getWorld(), this.center.x, this.center.y, this.center.z);
+@@ -679,6 +762,7 @@ public class ServerExplosion implements Explosion {
+         this.mutablePos = null;
+         // Paper end - collision optimisations
+         return list.size();
++        } finally { this.hexa$closeCache(); } // Hexa - explosion block cache
+     }
+ 
+     private static void addOrAppendStack(List<ServerExplosion.StackCollector> stackCollectors, ItemStack stack, BlockPos pos) {
