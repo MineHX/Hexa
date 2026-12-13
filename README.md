@@ -90,7 +90,7 @@ Every optimization in Hexa is its own patch, and every build was measured before
 
 ### Latest results (build p114)
 
-Host: a [GravelHost](https://gravelhost.com) server in Dallas on an **AMD Ryzen 9 5950X** (16 cores / 32 threads), shared with other customers, with 10 GB of RAM. Hexa ran as a plain `server.jar` with the panel's stock startup flags.
+Host: a [GravelHost](https://gravelhost.com) **Premium** plan in Dallas with 10 GB of RAM, on an **AMD Ryzen 9 5950X** (16 cores / 32 threads) shared with other customers. Hexa ran as a plain `server.jar` with the panel's stock startup flags.
 
 | Test | Average MSPT | Notes |
 |---|---:|---|
@@ -125,7 +125,7 @@ Host: a [GravelHost](https://gravelhost.com) server in Dallas on an **AMD Ryzen 
 | 1,000 in one spot | 27.52 (p70) | **13.00** (p76) |
 | 1,000 spread over three worlds, mob AI on | 31.43 (p59) | **14.15** (p76) |
 
-**Stage 4: a real shared host** (GravelHost Dallas, Ryzen 5 5600G, other customers keeping the machine 60%+ busy, stock flags, 1,000 players in one spot)
+**Stage 4: a real shared host** (GravelHost Budget plan, Dallas, 10 GB of RAM, Ryzen 5 5600G, other customers keeping the machine 60%+ busy, stock flags, 1,000 players in one spot)
 
 | Build | Crowd MSPT | When 1,000 players join | When everyone quits |
 |---|---:|---|---|
@@ -134,7 +134,7 @@ Host: a [GravelHost](https://gravelhost.com) server in Dallas on an **AMD Ryzen 
 | p80 | 22.5 | **20 TPS** | longest tick **51 ms** |
 | p82, parallel player ticks | **16.4** | | |
 
-**Stage 5: moving to a GravelHost Ryzen 9 5950X node.** 1,000 players in one spot went from 12.9 MSPT on one player tick thread to **9.4** on sixteen (p83). 300 players flying into new terrain went from 22.8 to **18.9** (p85).
+**Stage 5: moving to a GravelHost Premium plan** (Dallas, 10 GB of RAM, Ryzen 9 5950X). 1,000 players in one spot went from 12.9 MSPT on one player tick thread to **9.4** on sixteen (p83). 300 players flying into new terrain went from 22.8 to **18.9** (p85).
 
 **Stage 6: the lowest possible tick at normal player counts.** With 60 mixed players, the laptop went from 2.22 (p86) to 1.80 (p88). On the 5950X, resting idle players and mobs, spreading heavy work across ticks, and splitting joins took the average from **1.18 (p93) to 0.33 (p114)**. The emptiest ticks now take 0.08 to 0.12 ms.
 
@@ -178,7 +178,7 @@ The estimates scale our measured 5950X results by each CPU's [PassMark](https://
 
 Every CPU in the table stays under 50 ms, the limit for 20 TPS, with 1,000 players in one spot.
 
-**A busy shared host matters as much as the chip.** On a GravelHost 5600G node that other customers kept 60%+ busy, 1,000 players measured 22.3 MSPT, not the estimated 14.1. Ask your host which CPU your plan runs on and how many servers share it. The 7800X3D's large cache often helps Minecraft more than its rating suggests.
+**A busy shared host matters as much as the chip.** On a GravelHost Budget plan (Ryzen 5 5600G) that other customers kept 60%+ busy, 1,000 players measured 22.3 MSPT, not the estimated 14.1. Ask your host which CPU your plan runs on and how many servers share it. The 7800X3D's large cache often helps Minecraft more than its rating suggests.
 
 ---
 
@@ -233,7 +233,7 @@ We looked up every paid server jar we could find for Minecraft 1.21.x to 26.x, F
 | **Anti-xray** | ✅ Paper's built-in | ✅ Raytraced | Paper's built-in | Paper's built-in | Paper's built-in | Paper's built-in | Paper's built-in |
 | **Packet batching** | ✅ Smart batching | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
 | **Spread heavy work across ticks** | ✅ Joins, saves, spawns, lightning | ❔ | ❔ | ✅ Per-tick chunk budget skips over-budget chunks (on) | ❔ | ❔ | ❔ |
-| **TPS / MSPT tools** | ✅ `/tps`, spark, Purpur's `/tpsbar`, plus `/hexa bar` and `/hexa stats` | `/tps`, spark; performance diagnosis (Plus) | `/tps`, spark | `/tps`, spark; thread census report, `/canvas chunkthreads status` | `/tps`, spark | `/tps`, spark; live monitoring | `/tps`, spark; dashboard, lag finder |
+| **TPS / MSPT tools** | ✅ `/tps`, spark, Purpur's `/tpsbar`, plus `/hexa bar` and `/hexa stats` | `/tps`, spark; free spark-based estimate of your gains via a ticket before buying; performance diagnosis (Plus) | `/tps`, spark | `/tps`, spark; thread census report, `/canvas chunkthreads status` | `/tps`, spark | `/tps`, spark; live monitoring | `/tps`, spark; dashboard, lag finder |
 | **Toggle each change** | ✅ Every change, in `hexa.yml` | ❔ | ❔ | ✅ Per-module config with kill switches | ❔ | ✅ Per-module controls | ❔ |
 | **Plugin compatibility** | Full Paper / Purpur API | Paper API; known incompatible: MiniaturePets, ClassGraph, Java agents | Pufferfish API | 114 reviewed plugins (Folia rules) | Paper API | Paper API | Leaf / Paper API |
 | **Combat** | ✅ Hit and damage packets skip batching and go out at once; cheaper swing checks | ✅ Fast crystals | ❔ | ❔ | ❔ | ❔ | ✅ 1.8 combat |
@@ -244,7 +244,7 @@ We looked up every paid server jar we could find for Minecraft 1.21.x to 26.x, F
 | **Self-updating** | ✅ `/update` from GitHub | ❔ | Via host panel | ❔ | ❔ | ❔ | ❔ |
 | **Published benchmarks** | ✅ **2,000 spread: 17.4 ms; 2,000 in one spot: 19.4 ms; 1,000 spread: 6.9 ms; 1,000 in one spot: 9.4 ms; 60 players: 0.33 ms (all 20 TPS)** | None published. We've seen its performance first-hand: it handles about 2,000 players pretty easily | None ("30% more performance" claim) | Claims 1,000 players at 20 TPS with the load split evenly over 16 cores at about 26% use each, "4x more ticks per second", a region tick down from 200 ms to 13 ms | None ("1000+ players in one place" claim) | Claims 1,000 spread: 14.6 ms (19.6–20 TPS); 1,000 in a hub: 40 ms (19.6 TPS); 2,000 spread: 29.7 ms; 2,000 in a hub: 34.8 ms, showing only the nearest 16 players | None |
 
-Our numbers come with their test setup (a GravelHost Ryzen 9 5950X, bot players) and the full history is in [Benchmarks](#benchmarks). The paid jars' numbers are their own claims, quoted as published; they don't say what hardware they used.
+Our numbers come with their test setup (a GravelHost Premium plan in Dallas, Ryzen 9 5950X, 10 GB of RAM, bot players) and the full history is in [Benchmarks](#benchmarks). The paid jars' numbers are their own claims, quoted as published; they don't say what hardware they used.
 
 #### The closest head-to-head: NusaSpigot
 
