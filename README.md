@@ -84,20 +84,46 @@ MineHX is a **team, not a company**: server owners who wanted a server that didn
 ## For developers
 
 <details>
-<summary><b>Use the Hexa API</b> (Gradle)</summary>
+<summary><b>Use the Hexa API</b> (Gradle or Maven)</summary>
 
 <br>
 
 The API is published to a Maven repository on GitHub Pages, no login needed. It sits next to PaperMC's repository, which hosts its dependencies.
 
+**Gradle (Kotlin):**
+
 ```kotlin
 repositories {
-    maven("https://burnet01.github.io/Hexa/")
+    maven("https://minehx.github.io/Hexa/")
     maven("https://repo.papermc.io/repository/maven-public/")
 }
 dependencies {
     compileOnly("com.minehx.hexa:hexa-api:1.21.11-R0.1-SNAPSHOT")
 }
+```
+
+**Maven (`pom.xml`):**
+
+```xml
+<repositories>
+    <repository>
+        <id>hexa</id>
+        <url>https://minehx.github.io/Hexa/</url>
+    </repository>
+    <repository>
+        <id>papermc</id>
+        <url>https://repo.papermc.io/repository/maven-public/</url>
+    </repository>
+</repositories>
+
+<dependencies>
+    <dependency>
+        <groupId>com.minehx.hexa</groupId>
+        <artifactId>hexa-api</artifactId>
+        <version>1.21.11-R0.1-SNAPSHOT</version>
+        <scope>provided</scope>
+    </dependency>
+</dependencies>
 ```
 
 </details>
