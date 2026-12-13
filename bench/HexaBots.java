@@ -21,6 +21,7 @@ import java.util.zip.*;
  * modes: idle | walk (spread out, flying, loads chunks) | crowd (ground random-walk near spawn + PvP)
  *        | factions (60% idle, 30% walking, 10% fighting near spawn)
  *        | mixed (35% AFK, 55% walking, 10% fighting near spawn)
+ * -Dcmdfile=path: the first bot runs each line appended to that file as a chat command.
  */
 public class HexaBots {
     static String host; static int port, protocol;
@@ -156,6 +157,31 @@ public class HexaBots {
                         online.get(), count, kicked.get());
                 seconds = 0;
             }
+        }
+        // -Dcmdfile=path: the first bot sends every line appended to that file as a chat command (no leading slash),
+        // so plugins that only run for a connected player (benchmarks, for example) can be driven from a script.
+        String cmdFile = System.getProperty("cmdfile");
+        if (cmdFile != null) {
+            ticker.scheduleAtFixedRate(new Runnable() {
+                int sent = 0;
+                public void run() {
+                    try {
+                        Path path = Path.of(cmdFile);
+                        if (!Files.exists(path) || bots.isEmpty()) return;
+                        Bot first = bots.get(0);
+                        if (first.closed || !first.inPlay) return;
+                        List<String> lines = Files.readAllLines(path);
+                        for (; sent < lines.size(); sent++) {
+                            String command = lines.get(sent).trim();
+                            if (command.startsWith("/")) command = command.substring(1);
+                            if (command.isEmpty()) continue;
+                            first.send(id("play", "serverbound", "chat_command"), new Buf().str(command));
+                            first.flush();
+                            System.out.println("[bots] " + first.name + " ran /" + command);
+                        }
+                    } catch (Exception e) { System.out.println("[bots] cmdfile: " + e); }
+                }
+            }, 1, 1, TimeUnit.SECONDS);
         }
         long end = System.currentTimeMillis() + seconds * 1000L;
         while (System.currentTimeMillis() < end) Thread.sleep(1000);
