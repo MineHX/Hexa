@@ -105,5 +105,6 @@ Hexa also builds on [Purpur](https://github.com/PurpurMC/Purpur), [Paper](https:
 ---
 
 <div align="center">
+  <a href="https://minehx.com"><img src="assets/logo.png" alt="MineHX" width="120"></a><br>
   <b>Hexa by <a href="https://minehx.com">MineHX</a></b>
 </div>
