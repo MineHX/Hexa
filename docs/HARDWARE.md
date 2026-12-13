@@ -21,7 +21,35 @@ The player counts below leave **about half of every tick free for your plugins**
 > [!NOTE]
 > Our own Ryzen 9 5950X held **3,000 players at 29.6 ms per tick** and stayed at 20 TPS, with 2,000 at 17.4 ms. The estimates below predicted 29.8 ms for 3,000 before we ran it, so they hold up. Counts above 3,000 are still estimates.
 
+## Measured on real servers
+
+We rented nine cloud servers on AWS and ran the exact same test on every one: the same Hexa build, the same settings and world, and the same [bench kit you can download](BENCHMARKS.md#benchmark-your-own-server). Players were spread over 1,000×1,000 blocks. **Every server held 20 TPS through 3,000 players**, with 0 wrong positions.
+
+| Server | CPU | Clock | vCPU | 60 players | 1,000 | 2,000 | 3,000 | Players with room for plugins |
+|:---|:---|---:|---:|---:|---:|---:|---:|---:|
+| AWS m8azn.3xlarge | AMD EPYC 9R05 (Zen 5) | 5.0 GHz | 12 | 0.25 | **2.2** | **6.2** | **13.5** | **3,000+** |
+| AWS c8a.4xlarge | AMD EPYC 9R45 (Zen 5) | 4.5 GHz | 16 | **0.23** | 3.2 | 7.6 | 14.5 | **3,000+** |
+| AWS c8a.2xlarge | AMD EPYC 9R45 (Zen 5) | 4.5 GHz | 8 | 0.25 | 2.8 | 8.8 | 16.0 | **3,000+** |
+| AWS c8g.4xlarge | AWS Graviton4 (ARM) | 2.8 GHz | 16 | 0.50 | 4.5 | 11.1 | 19.5 | **3,000+** |
+| AWS c7a.4xlarge | AMD EPYC 9R14 (Zen 4) | 3.7 GHz | 16 | 0.53 | 4.9 | 10.7 | 20.2 | **3,000+** |
+| AWS c8i.4xlarge | Intel Xeon 6975P-C (Granite Rapids) | 3.9 GHz | 16 | 0.37 | 3.8 | 11.9 | 22.6 | **3,000+** |
+| AWS c6a.4xlarge | AMD EPYC 7R13 (Zen 3) | 3.6 GHz | 16 | 0.55 | 5.5 | 13.5 | 25.7 | **~2,900** |
+| GravelHost Premium <sub>(shared)</sub> | AMD Ryzen 9 5950X (Zen 3) | 4.9 GHz | 32 | 0.33 | 6.9 | 17.4 | 29.6 | **~2,600** |
+| AWS m5zn.3xlarge | Intel Xeon 8252C (Cascade Lake) | 4.5 GHz | 12 | 0.49 | 6.2 | 15.9 | 30.9 | **~2,600** |
+| AWS z1d.3xlarge | Intel Xeon 8151 (Skylake) | 4.0 GHz | 12 | 0.53 | 6.9 | 17.6 | 33.2 | **~2,500** |
+
+<sub>Milliseconds per tick (MSPT), lower is better; under 50 is a steady 20 TPS. The last column is the most players that keep the tick under 25 ms, leaving half for plugins. "3,000+" means it still had room at 3,000, the most we tested. Clocks are the sustained speeds AWS lists, and the 5950X's is its boost clock. Tested December 2026 on Amazon Corretto 25 with a 10 GB heap. The bots ran on the same machine, pinned to the last third of its cores, so the server had about two thirds of the vCPU listed.</sub>
+
+**What we learned:**
+
+- **A newer core beats a higher clock.** At the same 4.5 GHz, the Zen 5 c8a ran 3,000 players in less than half the time of the Cascade Lake m5zn. The CPU's generation matters more than the GHz on the box.
+- **You don't need many cores.** The 8-vCPU c8a.2xlarge nearly matched the 16-vCPU one, and at 3,000 players the server only kept about one core busy on average. Single-core speed is what counts.
+- **ARM is a solid choice.** AWS Graviton4 at 2.8 GHz beat both older Intel chips at every size, and even the 2024 Intel chip at 2,000 and 3,000 players.
+- **A quiet server beats a busy fast one.** Our shared 5950X landed beside AWS's older Intel chips, while a dedicated slice of a current chip ran 2 to 3 times faster. Ask your host how busy their machines are (see [below](#your-host-matters-as-much-as-your-cpu)).
+
 ## How your CPU compares
+
+The estimates in this table are scaled from our *shared* 5950X, so on a quiet machine expect better than they say.
 
 Estimates, not measurements: each CPU is scaled from our measured 5950X results by its [PassMark](https://www.cpubenchmark.net) single-thread rating, using 1,000 and 2,000 players spread over a 1,000×1,000 area, and checked against a real 3,000-player run. The last column is how many players fit while keeping the tick under 25 ms, half of the 50 ms limit, so plugins get the other half.
 

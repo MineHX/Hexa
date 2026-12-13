@@ -109,6 +109,8 @@ This is the harness behind every number on this page. It joins hundreds or thous
 
 ```properties
 online-mode=false
+allow-flight=true
+spawn-protection=0
 max-players=5000
 view-distance=8
 simulation-distance=6
