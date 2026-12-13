@@ -60,6 +60,10 @@ jobs:
           git config --global user.email "builder@minehx.com"
           git config --global user.name "MineHX Builder"
 
+      # Windows checkouts can lose the executable bit on gradlew.
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
       - name: Apply patches
         run: ./gradlew applyAllPatches --build-cache --stacktrace
 
