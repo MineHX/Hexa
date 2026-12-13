@@ -14,16 +14,17 @@ import joptsimple.OptionSet;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 /**
- * Tunes server.properties, bukkit.yml and spigot.yml for performance before the server reads them.
- * A setting is only changed while it still holds its vanilla default, and each setting is handled once
- * (recorded in hexa-optimized.txt), so anything an owner changes afterwards is never overwritten.
- * Disable with {@code startup-optimizer.enabled: false} in hexa.yml.
+ * Tunes server.properties, bukkit.yml, spigot.yml, paper-world-defaults.yml and purpur.yml for performance, but only
+ * when an operator runs {@code /optimize} (permission {@code hexa.command.optimize}, ops by default). Nothing changes on
+ * startup, so a fresh server keeps the stock defaults and benchmarks compare like with like. A setting is only changed
+ * while it still holds its vanilla default, so anything an owner set themselves is never overwritten. The servers read
+ * these files at startup, so the changes apply after a restart.
  */
 public final class StartupOptimizer {
 
     private record Tweak(String key, String vanilla, Object tuned) {}
 
-    private static final File MARKER = new File("hexa-optimized.txt");
+    private static volatile OptionSet startupOptions;
 
     private static final List<Tweak> SERVER_PROPERTIES = List.of(
         new Tweak("view-distance", "10", "8"),
@@ -114,44 +115,33 @@ public final class StartupOptimizer {
 
     private StartupOptimizer() {}
 
+    /** Called once at startup, before the configs are read: migrates legacy files and remembers the file options. */
     public static void run(final OptionSet options) {
+        startupOptions = options;
         LegacyFiles.migrate();
-        try {
-            final File hexaFile = new File("hexa.yml");
-            if (hexaFile.exists() && !YamlConfiguration.loadConfiguration(hexaFile).getBoolean("startup-optimizer.enabled", true)) {
-                return;
-            }
-            final Set<String> done = new LinkedHashSet<>();
-            if (MARKER.exists()) {
-                done.addAll(Files.readAllLines(MARKER.toPath(), StandardCharsets.UTF_8));
-            }
-            final int before = done.size();
-            final List<String> changed = new ArrayList<>();
+    }
 
-            properties(fileOption(options, "config", "server.properties"), done, changed);
-            yaml(fileOption(options, "bukkit-settings", "bukkit.yml"), "bukkit.yml", BUKKIT, done, changed);
-            yaml(fileOption(options, "spigot-settings", "spigot.yml"), "spigot.yml", SPIGOT, done, changed);
-            // Paper and Purpur write their files with their own layout/version headers; only tune existing files
-            // (they appear after the first start, so these apply from the second start).
-            final File paperWorld = new File(fileOption(options, "paper-settings-directory", "config"), "paper-world-defaults.yml");
-            if (paperWorld.exists()) {
-                yaml(paperWorld, "paper-world-defaults.yml", PAPER_WORLD, done, changed);
-            }
-            final File purpur = fileOption(options, "purpur-settings", "purpur.yml");
-            if (purpur.exists()) {
-                yaml(purpur, "purpur.yml", PURPUR, done, changed);
-            }
-
-            if (done.size() != before) {
-                Files.write(MARKER.toPath(), done, StandardCharsets.UTF_8);
-            }
-            if (!changed.isEmpty()) {
-                System.out.println("[Hexa] Startup optimizer tuned " + changed.size() + " settings: " + String.join(", ", changed));
-                System.out.println("[Hexa] Changes are only made to untouched defaults, once. Disable with startup-optimizer.enabled: false in hexa.yml.");
-            }
-        } catch (final Throwable throwable) {
-            System.err.println("[Hexa] Startup optimizer failed, continuing with existing configs: " + throwable);
+    /**
+     * Applies every tweak whose setting still holds its vanilla default and returns what changed ("key=value").
+     * Throws if a file cannot be read or written.
+     */
+    public static synchronized List<String> optimize() throws Exception {
+        final OptionSet options = startupOptions;
+        final Set<String> done = new LinkedHashSet<>();
+        final List<String> changed = new ArrayList<>();
+        properties(fileOption(options, "config", "server.properties"), done, changed);
+        yaml(fileOption(options, "bukkit-settings", "bukkit.yml"), "bukkit.yml", BUKKIT, done, changed);
+        yaml(fileOption(options, "spigot-settings", "spigot.yml"), "spigot.yml", SPIGOT, done, changed);
+        // Paper and Purpur write these with their own layout/version headers; only tune files that exist.
+        final File paperWorld = new File(fileOption(options, "paper-settings-directory", "config"), "paper-world-defaults.yml");
+        if (paperWorld.exists()) {
+            yaml(paperWorld, "paper-world-defaults.yml", PAPER_WORLD, done, changed);
         }
+        final File purpur = fileOption(options, "purpur-settings", "purpur.yml");
+        if (purpur.exists()) {
+            yaml(purpur, "purpur.yml", PURPUR, done, changed);
+        }
+        return changed;
     }
 
     private static boolean behindProxy() {

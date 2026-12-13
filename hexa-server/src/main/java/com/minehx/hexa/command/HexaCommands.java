@@ -23,6 +23,7 @@ public class HexaCommands {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         registerSotw(dispatcher);
         registerUpdate(dispatcher);
+        registerOptimize(dispatcher);
         com.minehx.hexa.HexaUpdater.watchStartup();
         dispatcher.register(
                 Commands.literal("hexa")
@@ -57,6 +58,35 @@ public class HexaCommands {
                             return 1;
                         })
         );
+    }
+
+    // Tunes the server, Bukkit, Spigot, Paper and Purpur configs for performance. Nothing is changed until someone
+    // runs this, so a fresh server keeps the stock defaults. Ops by default; others need hexa.command.optimize.
+    private static void registerOptimize(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(
+                Commands.literal("optimize")
+                        .requires(stack -> stack.getBukkitSender().hasPermission("hexa.command.optimize"))
+                        .executes(HexaCommands::optimize)
+        );
+    }
+
+    private static int optimize(CommandContext<CommandSourceStack> ctx) {
+        CommandSender sender = ctx.getSource().getBukkitSender();
+        java.util.List<String> changed;
+        try {
+            changed = com.minehx.hexa.StartupOptimizer.optimize();
+        } catch (Exception e) {
+            sender.sendMessage(mm.deserialize(PREFIX + "<red>Could not update the configs: <white>" + MiniMessage.miniMessage().escapeTags(String.valueOf(e))));
+            return 0;
+        }
+        if (changed.isEmpty()) {
+            sender.sendMessage(mm.deserialize(PREFIX + "<gray>Nothing to change: every tuned setting already differs from its vanilla default."));
+            return 1;
+        }
+        sender.sendMessage(mm.deserialize(PREFIX + "<green>Tuned <white>" + changed.size() + "</white> settings that were still at their vanilla defaults:"));
+        sender.sendMessage(mm.deserialize("<gray>" + MiniMessage.miniMessage().escapeTags(String.join(", ", changed))));
+        sender.sendMessage(mm.deserialize(PREFIX + "<yellow>Restart the server to apply them. <gray>Settings you changed yourself were left alone."));
+        return 1;
     }
 
     // Start Of The World / grace period

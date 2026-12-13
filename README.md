@@ -41,6 +41,8 @@ Hexa is a drop-in replacement for Purpur. Download the jar from the **[Releases 
 > [!TIP]
 > Every push to `main` is built and released automatically. Run **`/update`** in-game and Hexa fetches and verifies the newest build for you.
 
+Hexa starts with stock Paper and Purpur settings. Run **`/optimize`** (ops, or permission `hexa.command.optimize`) to tune `server.properties`, `bukkit.yml`, `spigot.yml`, `paper-world-defaults.yml` and `purpur.yml` for performance, then restart. It only changes settings still at their vanilla default.
+
 Every change from vanilla behavior has its own switch in `hexa.yml`. Coming from Pulse? Your `pulse.yml` becomes `hexa.yml` on first start, and the command is now `/hexa`.
 
 ## What's inside

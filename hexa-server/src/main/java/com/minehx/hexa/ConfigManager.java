@@ -791,13 +791,11 @@ public class ConfigManager {
               # If false, server behaves like vanilla Paper.
               enabled: true
 
-            # Startup optimizer
-            startup-optimizer:
-              # On startup, tune server.properties, bukkit.yml and spigot.yml for performance (view/simulation distance,
-              # activation and tracking ranges, item merging, spawn limits, hopper checks, async chunk writes, ...).
-              # Only settings still at their vanilla default are changed, each only once (see hexa-optimized.txt),
-              # so your own edits are never overwritten.
-              enabled: true
+            # Config tuning: Hexa leaves server.properties, bukkit.yml, spigot.yml, paper-world-defaults.yml and purpur.yml
+            # at their stock defaults. Run /optimize (ops, or permission hexa.command.optimize) to tune them for
+            # performance (view/simulation distance, activation and tracking ranges, item merging, spawn limits, hopper
+            # checks, async chunk writes, ...), then restart. Only settings still at their vanilla default are changed,
+            # so your own edits are never overwritten.
 
             # SOTW (Start Of The World) / grace period: /sotw start <time>, /sotw extend <time>, /sotw stop
             # (permission hexa.sotw). While active, players cannot hurt each other; /sotw shows the time left and
