@@ -19,7 +19,7 @@ Since then we've run, among others:
 | **PrimeTiers** | Now |
 | **PvPTemple** | 2023 |
 | **VeracityMC** | 2021 to 2022 |
-| **HavocMC** | 2021 to 2022 |
+| **havocmc.co** | 2021 to 2022 |
 | **GalaxyMC** | 2021 to 2022 |
 | **OfficialHCF** | 2019 |
 
@@ -29,7 +29,7 @@ Since then we've run, among others:
 
 Here's the honest version.
 
-Back in 2021 and 2022, running GalaxyMC, VeracityMC and HavocMC, we had **no money**. A real paid jar was out of the question, so we did what a lot of broke server owners did: we downloaded **cracked** copies of BeerSpigot, WineSpigot, StellarSpigot and whatever else was "worth it", rationed through a $10 premium BlackSpigot account and its monthly download limit.
+Back in 2021 and 2022, running GalaxyMC, VeracityMC and havocmc.co, we had **no money**. A real paid jar was out of the question, so we did what a lot of broke server owners did: we downloaded **cracked** copies of BeerSpigot, WineSpigot, StellarSpigot and whatever else was "worth it", rationed through a $10 premium BlackSpigot account and its monthly download limit.
 
 It never worked. No matter what we did, the server crashed. Partly because cracked jars are cracked for a reason and break in ways nobody will ever fix for you, and partly because we simply couldn't afford a jar that would actually hold our player counts.
 
@@ -44,7 +44,7 @@ It never worked. No matter what we did, the server crashed. Partly because crack
 
 ## Why bother, in 2026?
 
-We know Minecraft isn't in its golden age anymore. The days of **2,000 to 4,000 players on a single Factions server** and **nearly 60,000 on Hypixel** are behind us. *(RIP VanityMC and TheArchon. You will be missed, even though you were pay-to-win. Thanks for the good times.)* A lot of the old-school Factions and HCF veterans have moved on: some are working on other projects, some only pick the game up once in a while, and some don't play at all. A few of us on this team are in that last group, too.
+We know Minecraft isn't in its golden age anymore. The days of **2,000 to 4,000 players on a single Factions server** and **nearly 60,000 on Hypixel** are behind us. *(RIP vanitymc.co and thearchon.net by TheCampingRusher. You will be missed, even though you were pay-to-win. Thanks for the good times.)* A lot of the old-school Factions and HCF veterans have moved on: some are working on other projects, some only pick the game up once in a while, and some don't play at all. A few of us on this team are in that last group, too.
 
 That was a hard reality to face while building this jar. We built it anyway, **out of love for the community** that raised us.
 

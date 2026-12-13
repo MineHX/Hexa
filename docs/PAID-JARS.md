@@ -11,35 +11,193 @@ Every paid server jar we could find, side by side, and when paying is actually w
 Every paid jar we could find for Minecraft 1.21.x to 26.x, Folia forks included, plus TequilaSpigot by Kore Development ([mckore.com](https://mckore.com)). Everything comes from each product's own website, marketplace listing or shipped config, as of December 2026. Prices change often, and many were on sale.
 
 > [!NOTE]
-> **How to read the chart:** ✅ stated by them &nbsp;·&nbsp; ❔ they don't say either way (not the same as missing) &nbsp;·&nbsp; **≈** assumed from Kore's other jars (WindSpigot, WineSpigot), since TequilaSpigot's own listing doesn't say. Every Paper-based jar also has `/tps` and the bundled spark profiler.
+> Every Paper-based jar also has `/tps` and the bundled spark profiler. ❔ means a jar doesn't say either way, which isn't the same as not having it.
 
-| | **Hexa** | UniverseSpigot | Pufferfish+ | FlameMC | EfficiencySpigot | NusaSpigot | Cosmos | TequilaSpigot |
-|---|---|---|---|---|---|---|---|---|
-| **Price** | **Free** | $70 **per major Minecraft version** (1.21.11 and 26.2 = $140); "Plus" $60/month on top; PayPal or crypto | Only with Pufferfish Host plans | $35.99 (sale, from $59.99) | $48.50 (sale, from $97) | $21.99 (sale, from $39.99) | $47.97 | $300 |
-| **License** | GPLv3, forever, unlimited servers | Up to 6 server IPs per major version; no trials; buy through a Discord ticket | Hosting customers only | 12-month or permanent | Paid license | Paid license | Paid license | Paid license; 24-hour trial |
-| **Source code** | ✅ Open | ❌ Closed (decompiling prohibited) | ❌ Private fork | ❔ | ❔ | ❔ | ❔ | ❔ |
-| **Refunds** | Nothing to refund | ❌ No refunds | 24 hours (hosting) | ❔ | ❔ | ❔ | ❔ | ❔ |
-| **Minecraft version** | 1.21.11 | 1.20.1, 1.20.2, 1.20.4, 1.20.6, 1.21.1, 1.21.3, 1.21.4, 1.21.7, 1.21.8, 1.21.10, 1.21.11, 26.1.2, 26.2 | ❔ | 26.3 | 1.21.11, 26.3 | 1.21.11, 26.1.2, 26.2 | 1.21 to 26.x | 1.20, 1.21.11, 26.2, 26.3 |
-| **Based on** | Purpur | Paper, with some Pufferfish features | Pufferfish | Canvas (Folia) | Paper | Paper | Leaf | Spigot |
-| **Async pathfinding** | ✅ | ❔ | ✅ | Opt-in (`async-pathing`, needs `frozen-phase`) | ❔ | ❔ | Inherited from Leaf | ❔ |
-| **Async / multithreaded entity tracker** | ✅ Parallel tracker scans | ❔ | ✅ | ❔ | ❔ | ❔ | ❔ | ✅ Async entity tracking |
-| **Multithreading** | ✅ Parallel worlds, players, sensors (opt-in) | ❔ | ❔ | ✅ Folia regions + lane threads for heavy chunks (on) | ❔ | ❔ | ❔ | ❔ |
-| **Entity culling** | ✅ Raytraced (opt-in) | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ≈ Built-in invisible regions |
-| **Anti-xray** | ✅ Paper's built-in | ✅ Raytraced | Paper's built-in | Paper's built-in | Paper's built-in | Paper's built-in | Paper's built-in | ❔ |
-| **Packet batching** | ✅ Smart batching | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ≈ Network manager tuned for bursts of cannon packets |
-| **Spread heavy work across ticks** | ✅ Joins, saves, spawns, lightning | ❔ | ❔ | ✅ Per-tick chunk budget skips over-budget chunks (on) | ❔ | ❔ | ❔ | ≈ Async player file saving |
-| **TPS / MSPT tools** | ✅ `/tps`, spark, Purpur's `/tpsbar`, plus `/hexa bar` and `/hexa stats` | `/tps`, spark; free spark-based estimate of your gains via a ticket before buying; performance diagnosis (Plus) | `/tps`, spark | `/tps`, spark; thread census report, `/canvas chunkthreads status` | `/tps`, spark | `/tps`, spark; live monitoring | `/tps`, spark; dashboard, lag finder | `/tps` |
-| **Toggle each change** | ✅ Every change, in `hexa.yml` | ❔ | ❔ | ✅ Per-module config with kill switches | ❔ | ✅ Per-module controls | ❔ | ✅ Yes. The listing doesn't say, but we know the owner, golfing, and everything they make is configurable |
-| **Plugin compatibility** | Full Paper / Purpur API | Paper API; known incompatible: MiniaturePets, ClassGraph, Java agents | Pufferfish API | 114 reviewed plugins (Folia rules) | Paper API | Paper API | Leaf / Paper API | Spigot API |
-| **Combat** | ✅ Hit and damage packets skip batching and go out at once; cheaper swing checks | ✅ Fast crystals | ❔ | ❔ | ❔ | ❔ | ✅ 1.8 combat | ≈ Configurable knockback and armor damage |
-| **TNT / explosions** | ✅ TNT merging; a chunk with 512+ block changes in one tick gets one chunk resend instead of hundreds of block packets | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ Optimized TNT (WineSpigot techniques), optimized obsidian destroyer, 1.8 or 1.20 cannons |
-| **Redstone** | Paper's Alternate Current option (no Hexa patch yet) | Paper's option | Paper's option | Paper's option | Paper's option | Paper's option | Paper's option | ≈ Cached redstone power checks (about 60% fewer dispenser lookups) |
-| **Falling blocks (sand, gravel)** | Nothing extra yet | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ Optimized sand (WineSpigot techniques) |
-| **Hoppers & block entities** | ✅ Furnaces, smokers, blast furnaces, brewing stands and campfires skip their ticks while not in use; compact ticker lists | ❔ | ❔ | ✅ Furnaces, brewing stands and spawners in heavy chunks tick on lane threads (hoppers stay on the region thread) | ❔ | ❔ | ❔ | ≈ Optimized entities and spawners |
-| **Fixes and extras** | ✅ Lag Shield (lowers view and simulation distance during a lag spike, then restores it); SOTW grace period with a bossbar; hub mode; virtual block and entity API; mob AI modes; global spawner values; footstep, leaf decay and advancement toggles; startup config optimizer | ✅ Backported exploit fixes; AntiESP (section culling) | Async pathfinding and entity tracker "and more" | ✅ Compatibility layer for 114 reviewed plugins; thread census report; per-module kill switches | ❔ | ✅ Lag shield and hub mode (Hexa's versions were inspired by these); virtual block and entity API; guided setup | ✅ Lag watcher and lag analyzer; faster chunks; vanilla gameplay | ✅ Basic exploit fixes; Log4j patch; WorldEdit/FAWE command crash fixes; freecam fix; ≈ invisible regions, optimized protection blocks, cane script alerts, `caneRandomTickSpeed` gamerule, Forge mod check command, vanilla behavior options |
-| **Higher-tier extras** | None. There's only one tier and it's free | ✅ Plus ($60/month): custom features and patches, private API integrations, dedicated support, in-depth performance diagnosis, "additional performance solutions" | Comes with Pufferfish Host plans | Permanent license instead of 12 months | ❔ | ❔ | ❔ | ❔ |
-| **Self-updating** | ✅ `/update` from GitHub | ❔ | Via host panel | ❔ | ❔ | ❔ | ❔ | ❔ |
-| **Published benchmarks** | ✅ **3,000 spread: 29.6 ms; 2,000 spread: 17.4 ms; 2,000 in one spot: 19.4 ms; 1,000 spread: 6.9 ms; 1,000 in one spot: 9.4 ms; 60 players: 0.33 ms (all 20 TPS)** | None published. We've seen its performance first-hand: it handles about 2,000 players pretty easily | None ("30% more performance" claim) | Claims 1,000 players at 20 TPS with the load split evenly over 16 cores at about 26% use each, "4x more ticks per second", a region tick down from 200 ms to 13 ms | None ("1000+ players in one place" claim) | Claims 1,000 spread: 14.6 ms (19.6–20 TPS); 1,000 in a hub: 40 ms (19.6 TPS); 2,000 spread: 29.7 ms; 2,000 in a hub: 34.8 ms, showing only the nearest 16 players | None | ≈ Sister jar WineSpigot (1.12.1) vs. its previous build: cannons −71.7% tick time (15,138 to 4,278 ms across 8 cannons), players −30%, entities −10% |
+## At a glance
+
+| | Price | Minecraft | Based on | Trial / refunds |
+|:---|:---|:---|:---|:---|
+| **Hexa** | **Free** | 1.21.11 | Purpur | Nothing to pay |
+| UniverseSpigot | $70 per major version, Plus $60/mo | 1.20.1 to 26.2 (selected) | Paper, with some Pufferfish features | No trial, no refunds |
+| Pufferfish+ | Only with Pufferfish Host plans | ❔ | Pufferfish | 24-hour refunds (hosting) |
+| FlameMC | $35.99 (sale, from $59.99) | 26.3 | Canvas (Folia) | ❔ |
+| EfficiencySpigot | $48.50 (sale, from $97) | 1.21.11, 26.3 | Paper | ❔ |
+| NusaSpigot | $21.99 (sale, from $39.99) | 1.21.11, 26.1.2, 26.2 | Paper | ❔ |
+| Cosmos | $47.97 | 1.21 to 26.x | Leaf | ❔ |
+| TequilaSpigot | $300 | 1.20, 1.21.11, 26.2, 26.3 | Spigot | 24-hour trial |
+
+## Feature by feature
+
+<p align="center"><img src="../assets/paid-jars-chart.svg" alt="Feature chart: Hexa compared with UniverseSpigot, Pufferfish+, FlameMC, EfficiencySpigot, NusaSpigot, Cosmos and TequilaSpigot across performance, gameplay and trust features" width="100%"></p>
+
+<details>
+<summary>Text version of the chart</summary>
+
+| Feature | **Hexa** | Universe | Puffer+ | FlameMC | Efficiency | Nusa | Cosmos | Tequila |
+|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| Async pathfinding | ✅ | ❔ | ✅ | 🟡 | ❔ | ❔ | 🟡 | ❔ |
+| Async entity tracker | ✅ | ❔ | ✅ | ❔ | ❔ | ❔ | ❔ | ✅ |
+| Multithreading | ✅ | ❔ | ❔ | ✅ | ❔ | ❔ | ❔ | ❔ |
+| Entity culling | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ≈ |
+| Anti-xray | 🟡 | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ |
+| Packet batching | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ≈ |
+| Spread heavy work | ✅ | ❔ | ❔ | ✅ | ❔ | ❔ | ❔ | ≈ |
+| Combat | ✅ | ✅ | ❔ | ❔ | ❔ | ❔ | ✅ | ≈ |
+| TNT / explosions | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ |
+| Redstone | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ≈ |
+| Falling blocks | ➖ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ |
+| Hoppers & block entities | ✅ | ❔ | ❔ | ✅ | ❔ | ❔ | ❔ | ≈ |
+| Toggle every change | ✅ | ❔ | ❔ | ✅ | ❔ | ✅ | ❔ | ✅ |
+| Self-updating | ✅ | ❔ | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ |
+| Open source | ✅ | ❌ | ❌ | ❔ | ❔ | ❔ | ❔ | ❔ |
+| Published benchmarks | ✅ | ➖ | ➖ | 🟡 | ➖ | 🟡 | ➖ | ≈ |
+
+<sub>✅ they state it &nbsp;·&nbsp; 🟡 inherited, opt-in or a claim without a test setup &nbsp;·&nbsp; ≈ assumed from Kore's other jars &nbsp;·&nbsp; ➖ not there &nbsp;·&nbsp; ❔ they don't say</sub>
+
+</details>
+
+## The details
+
+Click a jar to see exactly what each cell above stands for, in their words.
+
+<details>
+<summary><b>Hexa</b> (us)</summary>
+
+- **License:** GPLv3, forever, unlimited servers
+- **Async pathfinding:** Yes
+- **Async entity tracker:** Parallel tracker scans
+- **Multithreading:** Parallel worlds, players, sensors (opt-in)
+- **Entity culling:** Raytraced (opt-in)
+- **Anti-xray:** Paper's built-in
+- **Packet batching:** Smart batching
+- **Spread heavy work:** Joins, saves, spawns, lightning
+- **TPS / MSPT tools:** `/tps`, spark, Purpur's `/tpsbar`, plus `/hexa bar` and `/hexa stats`
+- **Toggle every change:** Every change, in `hexa.yml`
+- **Plugin compatibility:** Full Paper / Purpur API
+- **Combat:** Hit and damage packets skip batching and go out at once; cheaper swing checks
+- **TNT / explosions:** TNT merging; a chunk with 512+ block changes in one tick gets one chunk resend instead of hundreds of block packets
+- **Redstone:** Paper's Alternate Current option (no Hexa patch yet)
+- **Falling blocks:** Nothing extra yet
+- **Hoppers & block entities:** Furnaces, smokers, blast furnaces, brewing stands and campfires skip their ticks while not in use; compact ticker lists
+- **Fixes and extras:** Lag Shield (lowers view and simulation distance during a lag spike, then restores it); SOTW grace period with a bossbar; hub mode; virtual block and entity API; mob AI modes; global spawner values; footstep, leaf decay and advancement toggles; startup config optimizer
+- **Higher-tier extras:** None. There's only one tier and it's free
+- **Self-updating:** `/update` from GitHub
+- **Published benchmarks:** **3,000 spread: 29.6 ms; 2,000 spread: 17.4 ms; 2,000 in one spot: 19.4 ms; 1,000 spread: 6.9 ms; 1,000 in one spot: 9.4 ms; 60 players: 0.33 ms (all 20 TPS)**
+
+</details>
+
+<details>
+<summary><b>UniverseSpigot</b></summary>
+
+- **License:** Up to 6 server IPs per major version; no trials; buy through a Discord ticket
+- **Anti-xray:** Raytraced
+- **TPS / MSPT tools:** `/tps`, spark; free spark-based estimate of your gains via a ticket before buying; performance diagnosis (Plus)
+- **Plugin compatibility:** Paper API; known incompatible: MiniaturePets, ClassGraph, Java agents
+- **Combat:** Fast crystals
+- **Redstone:** Paper's option
+- **Fixes and extras:** Backported exploit fixes; AntiESP (section culling)
+- **Higher-tier extras:** Plus ($60/month): custom features and patches, private API integrations, dedicated support, in-depth performance diagnosis, "additional performance solutions"
+- **Published benchmarks:** None published. We've seen its performance first-hand: it handles about 2,000 players pretty easily
+
+</details>
+
+<details>
+<summary><b>Pufferfish+</b></summary>
+
+- **License:** Hosting customers only
+- **Async pathfinding:** Yes
+- **Async entity tracker:** Yes
+- **Anti-xray:** Paper's built-in
+- **TPS / MSPT tools:** `/tps`, spark
+- **Plugin compatibility:** Pufferfish API
+- **Redstone:** Paper's option
+- **Fixes and extras:** Async pathfinding and entity tracker "and more"
+- **Higher-tier extras:** Comes with Pufferfish Host plans
+- **Self-updating:** Via host panel
+- **Published benchmarks:** None ("30% more performance" claim)
+
+</details>
+
+<details>
+<summary><b>FlameMC</b></summary>
+
+- **License:** 12-month or permanent
+- **Async pathfinding:** Opt-in (`async-pathing`, needs `frozen-phase`)
+- **Multithreading:** Folia regions + lane threads for heavy chunks (on)
+- **Anti-xray:** Paper's built-in
+- **Spread heavy work:** Per-tick chunk budget skips over-budget chunks (on)
+- **TPS / MSPT tools:** `/tps`, spark; thread census report, `/canvas chunkthreads status`
+- **Toggle every change:** Per-module config with kill switches
+- **Plugin compatibility:** 114 reviewed plugins (Folia rules)
+- **Redstone:** Paper's option
+- **Hoppers & block entities:** Furnaces, brewing stands and spawners in heavy chunks tick on lane threads (hoppers stay on the region thread)
+- **Fixes and extras:** Compatibility layer for 114 reviewed plugins; thread census report; per-module kill switches
+- **Higher-tier extras:** Permanent license instead of 12 months
+- **Published benchmarks:** Claims 1,000 players at 20 TPS with the load split evenly over 16 cores at about 26% use each, "4x more ticks per second", a region tick down from 200 ms to 13 ms
+
+</details>
+
+<details>
+<summary><b>EfficiencySpigot</b></summary>
+
+- **License:** Paid license
+- **Anti-xray:** Paper's built-in
+- **TPS / MSPT tools:** `/tps`, spark
+- **Plugin compatibility:** Paper API
+- **Redstone:** Paper's option
+- **Published benchmarks:** None ("1000+ players in one place" claim)
+
+</details>
+
+<details>
+<summary><b>NusaSpigot</b></summary>
+
+- **License:** Paid license
+- **Anti-xray:** Paper's built-in
+- **TPS / MSPT tools:** `/tps`, spark; live monitoring
+- **Toggle every change:** Per-module controls
+- **Plugin compatibility:** Paper API
+- **Redstone:** Paper's option
+- **Fixes and extras:** Lag shield and hub mode (Hexa's versions were inspired by these); virtual block and entity API; guided setup
+- **Published benchmarks:** Claims 1,000 spread: 14.6 ms (19.6–20 TPS); 1,000 in a hub: 40 ms (19.6 TPS); 2,000 spread: 29.7 ms; 2,000 in a hub: 34.8 ms, showing only the nearest 16 players
+
+</details>
+
+<details>
+<summary><b>Cosmos</b></summary>
+
+- **License:** Paid license
+- **Async pathfinding:** Inherited from Leaf
+- **Anti-xray:** Paper's built-in
+- **TPS / MSPT tools:** `/tps`, spark; dashboard, lag finder
+- **Plugin compatibility:** Leaf / Paper API
+- **Combat:** 1.8 combat
+- **Redstone:** Paper's option
+- **Fixes and extras:** Lag watcher and lag analyzer; faster chunks; vanilla gameplay
+- **Published benchmarks:** None
+
+</details>
+
+<details>
+<summary><b>TequilaSpigot</b></summary>
+
+- **License:** Paid license; 24-hour trial
+- **Async entity tracker:** Async entity tracking
+- **Entity culling:** ≈ Built-in invisible regions
+- **Packet batching:** ≈ Network manager tuned for bursts of cannon packets
+- **Spread heavy work:** ≈ Async player file saving
+- **TPS / MSPT tools:** `/tps`
+- **Toggle every change:** Yes. The listing doesn't say, but we know the owner, golfing, and everything they make is configurable
+- **Plugin compatibility:** Spigot API
+- **Combat:** ≈ Configurable knockback and armor damage
+- **TNT / explosions:** Optimized TNT (WineSpigot techniques), optimized obsidian destroyer, 1.8 or 1.20 cannons
+- **Redstone:** ≈ Cached redstone power checks (about 60% fewer dispenser lookups)
+- **Falling blocks:** Optimized sand (WineSpigot techniques)
+- **Hoppers & block entities:** ≈ Optimized entities and spawners
+- **Fixes and extras:** Basic exploit fixes; Log4j patch; WorldEdit/FAWE command crash fixes; freecam fix; ≈ invisible regions, optimized protection blocks, cane script alerts, `caneRandomTickSpeed` gamerule, Forge mod check command, vanilla behavior options
+- **Published benchmarks:** ≈ Sister jar WineSpigot (1.12.1) vs. its previous build: cannons −71.7% tick time (15,138 to 4,278 ms across 8 cannons), players −30%, entities −10%
+
+</details>
 
 Our numbers come with their test setup (a GravelHost Premium plan in Dallas, Ryzen 9 5950X, 10 GB of RAM, bot players) and the full history is in [Benchmarks](BENCHMARKS.md). The paid jars' numbers are their own claims, quoted as published; they don't say what hardware they used.
 
