@@ -1,8 +1,12 @@
-[← Back to the README](../README.md)
+<div align="center">
+
+<sub><a href="../README.md">Hexa</a> &nbsp;·&nbsp; <a href="BENCHMARKS.md">Benchmarks</a> &nbsp;·&nbsp; <a href="HARDWARE.md">Hardware</a> &nbsp;·&nbsp; <a href="PAID-JARS.md">vs. Paid Jars</a> &nbsp;·&nbsp; <b>Why Free?</b></sub>
 
 # Why TF did we release this for free?!??!??!?
 
 Honestly? A few reasons.
+
+</div>
 
 ## Where we're coming from
 
@@ -28,4 +32,6 @@ We couldn't sell it as a closed jar even if we wanted to. Hexa is built on Paper
 - 🔧 **Send a pull request.** See [Contributing](../CONTRIBUTING.md).
 - 💬 **Tell a friend** who's fighting lag on their server.
 
-Curious how Hexa stacks up against the paid jars? See [Hexa vs. the paid jars](PAID-JARS.md).
+<br>
+
+<div align="center"><sub>Curious how Hexa stacks up? <b><a href="PAID-JARS.md">Hexa vs. the Paid Jars →</a></b></sub></div>

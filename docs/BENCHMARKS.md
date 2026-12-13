@@ -1,8 +1,12 @@
-[← Back to the README](../README.md)
+<div align="center">
+
+<sub><a href="../README.md">Hexa</a> &nbsp;·&nbsp; <b>Benchmarks</b> &nbsp;·&nbsp; <a href="HARDWARE.md">Hardware</a> &nbsp;·&nbsp; <a href="PAID-JARS.md">vs. Paid Jars</a> &nbsp;·&nbsp; <a href="WHY-FREE.md">Why Free?</a></sub>
 
 # Benchmarks
 
-Every optimization in Hexa is its own patch, and every build was measured before the next one. A build is called `pN` after the number of patches in it. MSPT is milliseconds per tick: a server needs under 50 ms to hold 20 TPS, and lower leaves more room for plugins and players. **Every run below held 20 TPS with no kicks.**
+Every optimization is its own patch, and every build was measured before the next.<br><sub>A build is called <code>pN</code> after its patch count. MSPT is milliseconds per tick: under 50 ms holds 20 TPS. <b>Every run held 20 TPS with no kicks.</b></sub>
+
+</div>
 
 ## Latest results (build p114)
 
@@ -17,6 +21,14 @@ Host: a [GravelHost](https://gravelhost.com) **Premium** plan in Dallas with 10 
 | 1,000 players in one spot (p83) | **9.4** | opt-in parallel player ticks on 16 threads; 12.9 on one |
 
 ## How we got here
+
+```mermaid
+xychart-beta
+    title "1,000 players in one spot: 27.5 ms down to 13.0 ms in six builds (laptop)"
+    x-axis [p70, p72, p73, p74, p75, p76]
+    y-axis "MSPT (lower is better)" 0 --> 30
+    bar [27.52, 26.49, 20.29, 15.79, 14.11, 13.00]
+```
 
 **Stage 1: 100 players** (laptop, Ryzen AI 7 350, 8 cores / 16 threads). We started from the original Pulse build.
 
@@ -56,42 +68,15 @@ Host: a [GravelHost](https://gravelhost.com) **Premium** plan in Dallas with 10 
 
 ## How we test
 
+> [!NOTE]
+> Bots are not real players, and most runs have no plugins listening to events. Real servers will see higher numbers.
+
+
 - Players are lightweight bots on the same machine, at simulation distance 6. Runs last 60 to 120 seconds, with a Java Flight Recorder profile of every run.
 - After each run the bots check that everyone sees everyone else in the right place ("wrong positions").
 - Crowd tests freeze mob AI so they measure players, not mobs; the spread and factions tests keep it on where noted. Parallel player ticks are opt-in and marked where used.
-- Bots are not real players, and most runs have no plugins listening to events. Real servers will see higher numbers. Results on shared hosts vary by about 20% between runs.
+- Results on shared hosts vary by about 20% between runs.
 
----
+<br>
 
-## Recommended hardware
-
-The Minecraft server runs its main loop on a single core, so **single-core speed matters most**. More cores help Hexa's parallel features (world, player and pathfinding threads), and RAM depends on your world and plugins.
-
-| Server size | CPU | Threads | RAM |
-|---|---|---|---|
-| Up to 100 players | i7-6700K class or newer (PassMark single-thread 2,500+) | 2+ | 4 to 6 GB |
-| 100 to 500 players | Ryzen 5000 / Intel 12th gen or newer (3,200+) | 4+ | 8 to 10 GB |
-| 500 to 2,000 players | Ryzen 9 5900X / 5950X or newer (3,400+) | 8+, for parallel player ticks | 10 to 16 GB |
-
-All of our host results used 10 GB of RAM, including the 2,000-player run. Our test worlds are small and the bots carry little, so real servers should plan for more.
-
-### How your CPU compares
-
-The estimates scale our measured 5950X results by each CPU's [PassMark](https://www.cpubenchmark.net) single-thread rating. They are estimates, not measurements. The 1,000-player column uses the single-thread result (12.9 ms), before the opt-in parallel player ticks that bring the 5950X to 9.4 ms.
-
-| CPU | Single-thread rating | 60 players (est. MSPT) | 1,000 in one spot (est. MSPT) |
-|---|---:|---:|---:|
-| AMD Ryzen 9 9950X | 4,726 | 0.24 | 9.5 |
-| Intel Core i9-14900K | 4,690 | 0.24 | 9.6 |
-| AMD Ryzen 9 7950X | 4,251 | 0.27 | 10.6 |
-| Intel Core i5-12600 | 3,817 | 0.30 | 11.8 |
-| AMD Ryzen 7 7800X3D | 3,761 | 0.31 | 11.9 |
-| **AMD Ryzen 9 5950X (tested)** | **3,477** | **0.33** | **12.9** |
-| AMD Ryzen 9 5900X | 3,465 | 0.33 | 12.9 |
-| AMD Ryzen 5 5600G | 3,180 | 0.36 | 14.1 |
-| Intel Core i7-6700K | 2,500 | 0.46 | 17.9 |
-| Intel Xeon E5-2680 v4 (common on budget hosts) | 1,929 | 0.59 | 23.3 |
-
-Every CPU in the table stays under 50 ms, the limit for 20 TPS, with 1,000 players in one spot.
-
-**A busy shared host matters as much as the chip.** On a GravelHost Budget plan (Ryzen 5 5600G) that other customers kept 60%+ busy, 1,000 players measured 22.3 MSPT, not the estimated 14.1. Ask your host which CPU your plan runs on and how many servers share it. The 7800X3D's large cache often helps Minecraft more than its rating suggests.
+<div align="center"><sub>Will it run on your machine? <b><a href="HARDWARE.md">See Hardware →</a></b></sub></div>

@@ -1,8 +1,17 @@
-[← Back to the README](../README.md)
+<div align="center">
 
-# Hexa vs. the paid jars
+<sub><a href="../README.md">Hexa</a> &nbsp;·&nbsp; <a href="BENCHMARKS.md">Benchmarks</a> &nbsp;·&nbsp; <a href="HARDWARE.md">Hardware</a> &nbsp;·&nbsp; <b>vs. Paid Jars</b> &nbsp;·&nbsp; <a href="WHY-FREE.md">Why Free?</a></sub>
 
-We looked up every paid server jar we could find for Minecraft 1.21.x to 26.x, Folia forks included, like TequilaSpigot by Kore Development ([mckore.com](https://mckore.com)). Everything below comes from each product's own website or marketplace listing as of December 2026. Prices change often and many were on sale. **✅ means it's stated on their website, listing or shipped config; ❔ means they don't say either way**, not that it's missing. Every Paper-based jar has `/tps` and the bundled spark profiler. **≈** means we're assuming it from Kore's other jars by the same team (WindSpigot and WineSpigot); TequilaSpigot's own listing doesn't say.
+# Hexa vs. the Paid Jars
+
+Every paid server jar we could find, side by side, and when paying is actually worth it.<br><sub>Their claims are quoted as they published them. We'd love to see them publish real numbers.</sub>
+
+</div>
+
+Every paid jar we could find for Minecraft 1.21.x to 26.x, Folia forks included, plus TequilaSpigot by Kore Development ([mckore.com](https://mckore.com)). Everything comes from each product's own website, marketplace listing or shipped config, as of December 2026. Prices change often, and many were on sale.
+
+> [!NOTE]
+> **How to read the chart:** ✅ stated by them &nbsp;·&nbsp; ❔ they don't say either way (not the same as missing) &nbsp;·&nbsp; **≈** assumed from Kore's other jars (WindSpigot, WineSpigot), since TequilaSpigot's own listing doesn't say. Every Paper-based jar also has `/tps` and the bundled spark profiler.
 
 | | **Hexa** | UniverseSpigot | Pufferfish+ | FlameMC | EfficiencySpigot | NusaSpigot | Cosmos | TequilaSpigot |
 |---|---|---|---|---|---|---|---|---|
@@ -161,3 +170,7 @@ Okay, fine. Full disclosure: when we started optimizing, the bar we kept measuri
 Hexa is at **0.33 ms per tick with 60 players**. So no, we haven't caught it yet. It's a different server with a different workload, so it's not a fair race anyway, and it's not like we keep a sticky note with "0.2" on the monitor. B-baka! 😤
 
 The 0.2 ms target is still open, and we're still going.
+
+<br>
+
+<div align="center"><sub>Want the story behind Hexa being free? <b><a href="WHY-FREE.md">Why Free? →</a></b></sub></div>
