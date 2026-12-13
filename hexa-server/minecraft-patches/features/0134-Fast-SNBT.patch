@@ -1,0 +1,437 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sun, 13 Dec 2026 14:23:47 -0600
+Subject: [PATCH] Fast SNBT
+
+Mojang's SNBT parser is a general packrat grammar. Every item serialized through ItemStack#serialize stores its components
+as SNBT text, so loading items from plugin configs, BukkitObjectInputStream and similar paths spends most of its time in
+that grammar. FastSnbt reads the exact form Tag#toString writes in one pass and returns null for anything else, including
+anything that is an error, so those inputs still go through the grammar and give the same results and messages. The writer
+also checks whether a key needs quotes without a regex.
+
+performance.snbt.fast-parse and performance.snbt.fast-write turn each part off.
+
+diff --git a/net/minecraft/nbt/StringTagVisitor.java b/net/minecraft/nbt/StringTagVisitor.java
+index 4988d5e3458aeaadc0fdc249c2fe48ab8bbf35e3..49dd3d723bb8fba272af528d7611b9473f27342d 100644
+--- a/net/minecraft/nbt/StringTagVisitor.java
++++ b/net/minecraft/nbt/StringTagVisitor.java
+@@ -131,8 +131,31 @@ public class StringTagVisitor implements TagVisitor {
+         this.builder.append('}');
+     }
+ 
++    // Hexa start - fast SNBT: the key check without a regex, same answer as UNQUOTED_KEY_MATCH
++    static boolean isUnquotedKeyChar(char c) {
++        return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' || c == '-' || c == '.' || c == '+';
++    }
++
++    private static boolean canLeaveUnquoted(String key) {
++        int length = key.length();
++        if (length == 0) {
++            return false;
++        }
++        char first = key.charAt(0);
++        if (!((first >= 'A' && first <= 'Z') || (first >= 'a' && first <= 'z') || first == '.' || first == '_')) {
++            return false;
++        }
++        for (int i = 1; i < length; i++) {
++            if (!isUnquotedKeyChar(key.charAt(i))) {
++                return false;
++            }
++        }
++        return true;
++    }
++    // Hexa end - fast SNBT
++
+     private void handleKeyEscape(String key) {
+-        if (!key.equalsIgnoreCase("true") && !key.equalsIgnoreCase("false") && UNQUOTED_KEY_MATCH.matcher(key).matches()) {
++        if (!key.equalsIgnoreCase("true") && !key.equalsIgnoreCase("false") && (com.minehx.hexa.ConfigManager.fastSnbtWrite ? canLeaveUnquoted(key) : UNQUOTED_KEY_MATCH.matcher(key).matches())) { // Hexa - fast SNBT
+             this.builder.append(key);
+         } else {
+             StringTag.quoteAndEscape(key, this.builder);
+diff --git a/net/minecraft/nbt/TagParser.java b/net/minecraft/nbt/TagParser.java
+index b69bf0c5dc9569ff1c3adf729021db387a115c22..29612f7b7a70adb2ae9c26b8a2c1591aec74e71e 100644
+--- a/net/minecraft/nbt/TagParser.java
++++ b/net/minecraft/nbt/TagParser.java
+@@ -67,6 +67,16 @@ public class TagParser<T> {
+     }
+ 
+     public T parseFully(StringReader reader) throws CommandSyntaxException {
++        // Hexa start - fast SNBT: text in the exact form Tag#toString writes is read directly; anything else, including
++        // anything that is an error, still goes through the grammar
++        if (this.ops == NbtOps.INSTANCE && com.minehx.hexa.ConfigManager.fastSnbtParse) {
++            Tag fast = FastSnbt.parse(reader.getString(), reader.getCursor());
++            if (fast != null) {
++                reader.setCursor(reader.getTotalLength());
++                return (T) fast;
++            }
++        }
++        // Hexa end - fast SNBT
+         T object = this.grammar.parseForCommands(reader);
+         reader.skipWhitespace();
+         if (reader.canRead()) {
+diff --git a/net/minecraft/nbt/FastSnbt.java b/net/minecraft/nbt/FastSnbt.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..a10c988aac3daf07eeb91c0853b93c4ab7f3f66a
+--- /dev/null
++++ b/net/minecraft/nbt/FastSnbt.java
+@@ -0,0 +1,360 @@
++package net.minecraft.nbt;
++
++import java.util.ArrayList;
++import java.util.List;
++import org.jspecify.annotations.Nullable;
++
++/**
++ * Hexa - a direct parser for the SNBT text that {@link StringTagVisitor} writes (Tag#toString, item components in
++ * ItemStack#serialize and many plugin configs). It reads only that exact form: no whitespace, quoted strings, typed
++ * numbers ({@code 1b 2s 3 4L 5.0f 6.0d}), {@code [B; [I; [L;} arrays, plain lists and compounds. Anything else, and
++ * anything the packrat grammar would reject, returns null so the caller falls back to the vanilla parser, which then
++ * produces the same result or error it always did.
++ */
++public final class FastSnbt {
++    private static final int MAX_DEPTH = 512; // the depth Paper's grammar allows
++
++    private final String s;
++    private int pos;
++    private int depth;
++
++    private FastSnbt(String s, int pos) {
++        this.s = s;
++        this.pos = pos;
++    }
++
++    /** Parses all of {@code text} from {@code start}, or returns null if the vanilla parser must handle it. */
++    public static @Nullable Tag parse(String text, int start) {
++        if (start >= text.length()) {
++            return null;
++        }
++        try {
++            FastSnbt parser = new FastSnbt(text, start);
++            Tag tag = parser.value();
++            return tag != null && parser.pos == text.length() ? tag : null;
++        } catch (RuntimeException e) { // number out of range and similar: let the grammar report it
++            return null;
++        }
++    }
++
++    private @Nullable Tag value() {
++        if (this.pos >= this.s.length()) {
++            return null;
++        }
++        char c = this.s.charAt(this.pos);
++        return switch (c) {
++            case '{' -> this.compound();
++            case '[' -> this.listOrArray();
++            case '"', '\'' -> {
++                String string = this.quoted();
++                yield string == null ? null : StringTag.valueOf(string);
++            }
++            default -> c == '-' || (c >= '0' && c <= '9') ? this.number() : null;
++        };
++    }
++
++    private @Nullable Tag compound() {
++        if (++this.depth > MAX_DEPTH) {
++            return null;
++        }
++        this.pos++; // '{'
++        CompoundTag tag = new CompoundTag();
++        if (this.peek() == '}') {
++            this.pos++;
++            this.depth--;
++            return tag;
++        }
++        while (true) {
++            String key;
++            char c = this.peek();
++            if (c == '"' || c == '\'') {
++                key = this.quoted();
++            } else {
++                key = this.unquotedKey();
++            }
++            if (key == null || key.isEmpty() || this.peek() != ':') {
++                return null;
++            }
++            this.pos++;
++            Tag value = this.value();
++            if (value == null) {
++                return null;
++            }
++            tag.put(key, value);
++            c = this.peek();
++            this.pos++;
++            if (c == '}') {
++                this.depth--;
++                return tag;
++            }
++            if (c != ',') {
++                return null;
++            }
++        }
++    }
++
++    private @Nullable Tag listOrArray() {
++        if (++this.depth > MAX_DEPTH) {
++            return null;
++        }
++        this.pos++; // '['
++        if (this.pos + 1 < this.s.length() && this.s.charAt(this.pos + 1) == ';') {
++            Tag array = this.array(this.s.charAt(this.pos));
++            if (array != null) {
++                this.depth--;
++            }
++            return array;
++        }
++        if (this.peek() == ']') {
++            this.pos++;
++            this.depth--;
++            return new ListTag();
++        }
++        List<Tag> list = new ArrayList<>();
++        while (true) {
++            Tag value = this.value();
++            if (value == null) {
++                return null;
++            }
++            list.add(value);
++            char c = this.peek();
++            this.pos++;
++            if (c == ']') {
++                this.depth--;
++                return new ListTag(list);
++            }
++            if (c != ',') {
++                return null;
++            }
++        }
++    }
++
++    /** {@code [B;1B,2B]}, {@code [I;1,2]}, {@code [L;1L,2L]}: the forms the writer uses, with the writer's suffixes. */
++    private @Nullable Tag array(char type) {
++        char suffix = switch (type) {
++            case 'B' -> 'B';
++            case 'I' -> 0;
++            case 'L' -> 'L';
++            default -> (char) 1;
++        };
++        if (suffix == 1) {
++            return null;
++        }
++        this.pos += 2; // type and ';'
++        it.unimi.dsi.fastutil.longs.LongArrayList values = new it.unimi.dsi.fastutil.longs.LongArrayList();
++        if (this.peek() != ']') {
++            while (true) {
++                int start = this.pos;
++                int end = this.digitsEnd(start);
++                if (end < 0) {
++                    return null;
++                }
++                String digits = this.s.substring(start, end);
++                this.pos = end;
++                if (suffix != 0) {
++                    if (this.peek() != suffix) {
++                        return null;
++                    }
++                    this.pos++;
++                }
++                values.add(switch (type) {
++                    case 'B' -> Byte.parseByte(digits);
++                    case 'I' -> Integer.parseInt(digits);
++                    default -> Long.parseLong(digits);
++                });
++                char c = this.peek();
++                if (c == ']') {
++                    break;
++                }
++                if (c != ',') {
++                    return null;
++                }
++                this.pos++;
++            }
++        }
++        this.pos++; // ']'
++        int size = values.size();
++        return switch (type) {
++            case 'B' -> {
++                byte[] bytes = new byte[size];
++                for (int i = 0; i < size; i++) {
++                    bytes[i] = (byte) values.getLong(i);
++                }
++                yield new ByteArrayTag(bytes);
++            }
++            case 'I' -> {
++                int[] ints = new int[size];
++                for (int i = 0; i < size; i++) {
++                    ints[i] = (int) values.getLong(i);
++                }
++                yield new IntArrayTag(ints);
++            }
++            default -> new LongArrayTag(values.toLongArray());
++        };
++    }
++
++    /** {@code -?(0|[1-9][0-9]*)}; returns the end index or -1. */
++    private int digitsEnd(int i) {
++        int length = this.s.length();
++        if (i < length && this.s.charAt(i) == '-') {
++            i++;
++        }
++        int first = i;
++        while (i < length && this.s.charAt(i) >= '0' && this.s.charAt(i) <= '9') {
++            i++;
++        }
++        if (i == first || (this.s.charAt(first) == '0' && i - first > 1)) {
++            return -1;
++        }
++        return i;
++    }
++
++    private @Nullable Tag number() {
++        int start = this.pos;
++        int end = this.digitsEnd(start);
++        if (end < 0) {
++            return null;
++        }
++        int length = this.s.length();
++        if (end < length && this.s.charAt(end) == '.') {
++            // Float or double as Java's toString writes it: digits '.' digits, optional E[-]digits, then f or d.
++            int i = end + 1;
++            int fraction = i;
++            while (i < length && this.s.charAt(i) >= '0' && this.s.charAt(i) <= '9') {
++                i++;
++            }
++            if (i == fraction) {
++                return null;
++            }
++            if (i < length && this.s.charAt(i) == 'E') {
++                i++;
++                if (i < length && this.s.charAt(i) == '-') {
++                    i++;
++                }
++                int exponent = i;
++                while (i < length && this.s.charAt(i) >= '0' && this.s.charAt(i) <= '9') {
++                    i++;
++                }
++                if (i == exponent) {
++                    return null;
++                }
++            }
++            if (i >= length) {
++                return null;
++            }
++            char suffix = this.s.charAt(i);
++            String text = this.s.substring(start, i);
++            this.pos = i + 1;
++            if (suffix == 'f') {
++                float f = Float.parseFloat(text);
++                return Float.isFinite(f) ? FloatTag.valueOf(f) : null;
++            }
++            if (suffix == 'd') {
++                double d = Double.parseDouble(text);
++                return Double.isFinite(d) ? DoubleTag.valueOf(d) : null;
++            }
++            return null;
++        }
++        String digits = this.s.substring(start, end);
++        char suffix = end < length ? this.s.charAt(end) : 0;
++        switch (suffix) {
++            case 'b' -> {
++                this.pos = end + 1;
++                return ByteTag.valueOf(Byte.parseByte(digits));
++            }
++            case 's' -> {
++                this.pos = end + 1;
++                return ShortTag.valueOf(Short.parseShort(digits));
++            }
++            case 'L' -> {
++                this.pos = end + 1;
++                return LongTag.valueOf(Long.parseLong(digits));
++            }
++            case ',', ']', '}', 0 -> {
++                this.pos = end;
++                return IntTag.valueOf(Integer.parseInt(digits));
++            }
++            default -> {
++                return null;
++            }
++        }
++    }
++
++    /** A key the writer leaves unquoted; the grammar reads such keys with the same character set. */
++    private @Nullable String unquotedKey() {
++        int start = this.pos;
++        int length = this.s.length();
++        while (this.pos < length && StringTagVisitor.isUnquotedKeyChar(this.s.charAt(this.pos))) {
++            this.pos++;
++        }
++        return this.pos == start ? null : this.s.substring(start, this.pos);
++    }
++
++    /** A quoted string with the escapes the writer uses; any other escape goes to the grammar. */
++    private @Nullable String quoted() {
++        int length = this.s.length();
++        char quote = this.s.charAt(this.pos++);
++        int start = this.pos;
++        // Fast path: no escapes.
++        while (this.pos < length) {
++            char c = this.s.charAt(this.pos);
++            if (c == quote) {
++                return this.s.substring(start, this.pos++);
++            }
++            if (c == '\\') {
++                break;
++            }
++            this.pos++;
++        }
++        if (this.pos >= length) {
++            return null;
++        }
++        StringBuilder builder = new StringBuilder(this.pos - start + 16).append(this.s, start, this.pos);
++        while (this.pos < length) {
++            char c = this.s.charAt(this.pos++);
++            if (c == quote) {
++                return builder.toString();
++            }
++            if (c != '\\') {
++                builder.append(c);
++                continue;
++            }
++            if (this.pos >= length) {
++                return null;
++            }
++            char e = this.s.charAt(this.pos++);
++            switch (e) {
++                case '\\', '"', '\'' -> builder.append(e);
++                case 'b' -> builder.append('\b');
++                case 't' -> builder.append('\t');
++                case 'n' -> builder.append('\n');
++                case 'f' -> builder.append('\f');
++                case 'r' -> builder.append('\r');
++                case 'x' -> {
++                    if (this.pos + 2 > length) {
++                        return null;
++                    }
++                    int hi = Character.digit(this.s.charAt(this.pos), 16);
++                    int lo = Character.digit(this.s.charAt(this.pos + 1), 16);
++                    if (hi < 0 || lo < 0 || !isAsciiHex(this.s.charAt(this.pos)) || !isAsciiHex(this.s.charAt(this.pos + 1))) {
++                        return null;
++                    }
++                    builder.append((char) (hi << 4 | lo));
++                    this.pos += 2;
++                }
++                default -> {
++                    return null;
++                }
++            }
++        }
++        return null;
++    }
++
++    private static boolean isAsciiHex(char c) {
++        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
++    }
++
++    private char peek() {
++        return this.pos < this.s.length() ? this.s.charAt(this.pos) : 0;
++    }
++}
