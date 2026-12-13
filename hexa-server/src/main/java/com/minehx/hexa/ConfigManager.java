@@ -149,6 +149,7 @@ public class ConfigManager {
     public static boolean groupNetworkHandoffs = true;
     public static boolean fastSnbtParse = true;
     public static boolean fastSnbtWrite = true;
+    public static boolean sharePaletteFactory = true;
     public static boolean restTicks = true;
     public static boolean boundViewerGroups = true;
     public static boolean reusePairingAttributes = true;
@@ -625,6 +626,9 @@ public class ConfigManager {
                     .validate(val -> val >= 0, "Quit budget must be >= 0! Provided: %s")
                     .get();
             skipIdleChunkLoaders = new Setting<>(config, "performance.chunk-loading.skip-idle-players", true)
+                    .validateType(Boolean.class)
+                    .get();
+            sharePaletteFactory = new Setting<>(config, "performance.chunk-loading.share-palette-factory", true)
                     .validateType(Boolean.class)
                     .get();
             sharePlayerTickets = new Setting<>(config, "performance.chunk-loading.share-player-tickets", true)
@@ -1158,6 +1162,9 @@ public class ConfigManager {
                 share-player-tickets: true
                 # Skip the per-tick chunk loading work of players who already have every chunk around them.
                 skip-idle-players: true
+                # Build the block and biome palette codecs once and share them between chunks, instead of building
+                # (and naming) a fresh set for every chunk that loads. Same chunks, less work per chunk load.
+                share-palette-factory: true
               chunk-sending:
                 # Build each chunk's packet once and share it between all players it is sent to until the chunk
                 # changes (blocks, block entities, biomes or light). Big win when many players join or gather in the

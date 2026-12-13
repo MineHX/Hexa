@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sun, 13 Dec 2026 15:30:00 -0600
+Subject: [PATCH] Share palette factory
+
+LevelChunk built a new PalettedContainerFactory for every chunk it
+created: new block and biome strategies plus three DataFixerUpper codecs,
+which DFU names by calling toString on the whole codec tree. Profiling
+VoxelBench chunk loading showed this at about 7% of the main thread.
+The factory is immutable, so keep the last one per RegistryAccess.
+Toggle: performance.chunk-loading.share-palette-factory.
+
+diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
+index 3a194afdc2496a629f92c980023fb8c41d79e7fa..0e6192f53f9ccd2d0e21d865e0103e2108225ee3 100644
+--- a/net/minecraft/world/level/chunk/LevelChunk.java
++++ b/net/minecraft/world/level/chunk/LevelChunk.java
+@@ -151,7 +151,7 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+         LevelChunk.@Nullable PostLoadProcessor postLoad,
+         @Nullable BlendingData blendingData
+     ) {
+-        super(pos, data, level, PalettedContainerFactory.create(net.minecraft.server.MinecraftServer.getServer().registryAccess()), inhabitedTime, sections, blendingData); // Paper - Anti-Xray - The world isn't ready yet, use server singleton for registry
++        super(pos, data, level, PalettedContainerFactory.shared(net.minecraft.server.MinecraftServer.getServer().registryAccess()), inhabitedTime, sections, blendingData); // Paper - Anti-Xray - The world isn't ready yet, use server singleton for registry // Hexa - share palette factory
+         this.level = (ServerLevel) level; // CraftBukkit - type
+         this.gameEventListenerRegistrySections = new Int2ObjectOpenHashMap<>();
+ 
+diff --git a/net/minecraft/world/level/chunk/PalettedContainerFactory.java b/net/minecraft/world/level/chunk/PalettedContainerFactory.java
+index 4240b4acccce2df627d1b5bde6c447676ff942b8..151156991b3d1b3a13f9b652b16f3ff725a413ae 100644
+--- a/net/minecraft/world/level/chunk/PalettedContainerFactory.java
++++ b/net/minecraft/world/level/chunk/PalettedContainerFactory.java
+@@ -20,6 +20,26 @@ public record PalettedContainerFactory(
+     Codec<PalettedContainerRO<Holder<Biome>>> biomeContainerCodec
+     , Codec<PalettedContainer<Holder<Biome>>> biomeContainerRWCodec // Paper
+ ) {
++    // Hexa start - share palette factory
++    // LevelChunk asks for a factory on every chunk load. Building one creates new strategies and codecs (and DFU
++    // names every codec it builds), so keep the last one per RegistryAccess. The factory is immutable.
++    private record Shared(RegistryAccess registryAccess, PalettedContainerFactory factory) {}
++    private static volatile @org.jspecify.annotations.Nullable Shared shared;
++
++    public static PalettedContainerFactory shared(RegistryAccess registryAccess) {
++        if (!com.minehx.hexa.ConfigManager.sharePaletteFactory) {
++            return create(registryAccess);
++        }
++        final Shared current = shared;
++        if (current != null && current.registryAccess == registryAccess) {
++            return current.factory;
++        }
++        final PalettedContainerFactory factory = create(registryAccess);
++        shared = new Shared(registryAccess, factory);
++        return factory;
++    }
++    // Hexa end - share palette factory
++
+     public static PalettedContainerFactory create(RegistryAccess registryAccess) {
+         Strategy<BlockState> strategy = Strategy.createForBlockStates(Block.BLOCK_STATE_REGISTRY);
+         BlockState blockState = Blocks.AIR.defaultBlockState();
