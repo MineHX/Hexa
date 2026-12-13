@@ -220,12 +220,12 @@ We looked up every paid server jar we could find for Minecraft 1.21.x to 26.x, F
 
 | | **Hexa** | UniverseSpigot | Pufferfish+ | FlameMC | EfficiencySpigot | NusaSpigot | Cosmos |
 |---|---|---|---|---|---|---|---|
-| **Price** | **Free** | $70 **per Minecraft version** (1.21.11 and 26.2 = $140); "Plus" $60/month on top | Only with Pufferfish Host plans | $35.99 (sale, from $59.99) | $48.50 (sale, from $97) | $21.99 (sale, from $39.99) | $47.97 |
-| **License** | GPLv3, forever, unlimited servers | Up to 6 server IPs per major version; no trials | Hosting customers only | 12-month or permanent | Paid license | Paid license | Paid license |
+| **Price** | **Free** | $70 **per major Minecraft version** (1.21.11 and 26.2 = $140); "Plus" $60/month on top; PayPal or crypto | Only with Pufferfish Host plans | $35.99 (sale, from $59.99) | $48.50 (sale, from $97) | $21.99 (sale, from $39.99) | $47.97 |
+| **License** | GPLv3, forever, unlimited servers | Up to 6 server IPs per major version; no trials; buy through a Discord ticket | Hosting customers only | 12-month or permanent | Paid license | Paid license | Paid license |
 | **Source code** | ✅ Open | ❌ Closed (decompiling prohibited) | ❌ Private fork | ❔ | ❔ | ❔ | ❔ |
 | **Refunds** | Nothing to refund | ❌ No refunds | 24 hours (hosting) | ❔ | ❔ | ❔ | ❔ |
-| **Minecraft version** | 1.21.11 | 1.20.1 to 26.2 | ❔ | 26.3 | 1.21.11, 26.3 | 1.21.11, 26.1.2, 26.2 | 1.21 to 26.x |
-| **Based on** | Purpur | Paper | Pufferfish | Canvas (Folia) | Paper | Paper | Leaf |
+| **Minecraft version** | 1.21.11 | 1.20.1, 1.20.2, 1.20.4, 1.20.6, 1.21.1, 1.21.3, 1.21.4, 1.21.7, 1.21.8, 1.21.10, 1.21.11, 26.1.2, 26.2 | ❔ | 26.3 | 1.21.11, 26.3 | 1.21.11, 26.1.2, 26.2 | 1.21 to 26.x |
+| **Based on** | Purpur | Paper, with some Pufferfish features | Pufferfish | Canvas (Folia) | Paper | Paper | Leaf |
 | **Async pathfinding** | ✅ | ❔ | ✅ | Opt-in (`async-pathing`, needs `frozen-phase`) | ❔ | ❔ | Inherited from Leaf |
 | **Async / multithreaded entity tracker** | ✅ Parallel tracker scans | ❔ | ✅ | ❔ | ❔ | ❔ | ❔ |
 | **Multithreading** | ✅ Parallel worlds, players, sensors (opt-in) | ❔ | ❔ | ✅ Folia regions + lane threads for heavy chunks (on) | ❔ | ❔ | ❔ |
@@ -235,7 +235,7 @@ We looked up every paid server jar we could find for Minecraft 1.21.x to 26.x, F
 | **Spread heavy work across ticks** | ✅ Joins, saves, spawns, lightning | ❔ | ❔ | ✅ Per-tick chunk budget skips over-budget chunks (on) | ❔ | ❔ | ❔ |
 | **TPS / MSPT tools** | ✅ `/tps`, spark, Purpur's `/tpsbar`, plus `/hexa bar` and `/hexa stats` | `/tps`, spark; performance diagnosis (Plus) | `/tps`, spark | `/tps`, spark; thread census report, `/canvas chunkthreads status` | `/tps`, spark | `/tps`, spark; live monitoring | `/tps`, spark; dashboard, lag finder |
 | **Toggle each change** | ✅ Every change, in `hexa.yml` | ❔ | ❔ | ✅ Per-module config with kill switches | ❔ | ✅ Per-module controls | ❔ |
-| **Plugin compatibility** | Full Paper / Purpur API | "Complete" | Pufferfish API | 114 reviewed plugins (Folia rules) | Paper API | Paper API | Leaf / Paper API |
+| **Plugin compatibility** | Full Paper / Purpur API | Paper API; known incompatible: MiniaturePets, ClassGraph, Java agents | Pufferfish API | 114 reviewed plugins (Folia rules) | Paper API | Paper API | Leaf / Paper API |
 | **Combat** | ✅ Hit and damage packets skip batching and go out at once; cheaper swing checks | ✅ Fast crystals | ❔ | ❔ | ❔ | ❔ | ✅ 1.8 combat |
 | **TNT / explosions** | ✅ TNT merging; a chunk with 512+ block changes in one tick gets one chunk resend instead of hundreds of block packets | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
 | **Redstone** | Paper's Alternate Current option (no Hexa patch yet) | Paper's option | Paper's option | Paper's option | Paper's option | Paper's option | Paper's option |
