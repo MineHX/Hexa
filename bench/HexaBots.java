@@ -366,7 +366,9 @@ public class HexaBots {
             }
         }
 
-        static final double SPREAD = Double.parseDouble(System.getProperty("spread", "150"));
+        static final double SPREAD = spreadSetting();
+        /** Spread radius in blocks: bench/spread.txt if present (500 = our 1,000x1,000 tests), else -Dspread, else 150. */
+        static double spreadSetting() { try { return Double.parseDouble(java.nio.file.Files.readString(java.nio.file.Path.of("bench/spread.txt")).trim()); } catch (Exception e) { return Double.parseDouble(System.getProperty("spread", "150")); } }
         static int playerTypeId = -1;
         static int playerType() { return playerTypeId; }
 

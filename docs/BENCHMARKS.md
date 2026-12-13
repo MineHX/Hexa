@@ -78,6 +78,80 @@ xychart-beta
 - Crowd tests freeze mob AI so they measure players, not mobs; the spread and factions tests keep it on where noted. Parallel player ticks are opt-in and marked where used.
 - Results on shared hosts vary by about 20% between runs.
 
+## Benchmark your own server
+
+### Quick check: your live server, real players
+
+No setup needed. These all ship with Hexa:
+
+| Command | What it shows |
+|:---|:---|
+| `/mspt` | Average milliseconds per tick over the last 5 s, 10 s and 1 min |
+| `/tps` | Ticks per second. 20 is perfect |
+| `/hexa bar` | A live MSPT bar on your screen while you play |
+| `/spark tps` | TPS, MSPT and CPU use in one view |
+| `/spark profiler start --timeout 300` | A 5-minute profile with a shareable link, showing exactly what's using your tick |
+
+**How to read it:** under **50 ms** per tick means a steady 20 TPS. Under **25 ms** leaves half of every tick free for spikes and plugins, which is the line our [Hardware](HARDWARE.md) estimates use. If you open an issue about lag, include a spark profile link.
+
+### Full load test: our exact tests, on your machine
+
+This is the harness behind every number on this page. It joins hundreds or thousands of bots, measures for 2 minutes, then checks that every bot saw every other bot in the right place.
+
+> [!WARNING]
+> **Only run this on a separate test server, never your live one.** The bots need `online-mode=false`, so block the server's port from the internet while it runs.
+
+**You'll need:** Linux (any VPS, or WSL2 on Windows), JDK 21 or newer, at least 8 CPU threads and 14 GB of free RAM. The server and the bots share the machine, and the bots are pinned to the last third of the cores.
+
+**1. Download the bench kit.** Every [release](https://github.com/MineHX/Hexa/releases/latest) has a **Hexa-Bench** zip next to the server jar: the bench plugins, the bot client, the protocol files they need, and our test settings.
+
+**2. Set up a test server.** Put the Hexa jar from the same release in an empty folder, accept the EULA, and unzip the kit into it. The kit's `server.properties` has the settings behind our numbers:
+
+```properties
+online-mode=false
+max-players=5000
+view-distance=8
+simulation-distance=6
+level-seed=8675309
+```
+
+<details>
+<summary>Or build the kit yourself</summary>
+
+<br>
+
+After building Hexa (see the README), with a JDK on your path:
+
+```sh
+bash bench/make-kit.sh hexa-server/build/libs/hexa-bundler-*-mojmap.jar Hexa-Bench.zip
+```
+
+It runs Minecraft's data generator on Hexa's bundler jar for the protocol files, then compiles the plugins and bots from `bench/`.
+
+</details>
+
+**3. Run it.** Start the server with a 10 GB heap (`java -Xmx10G -jar hexa.jar`), then type these into the console one at a time, waiting for `DONE <name>` before the next:
+
+```text
+hostbench run warm   1000 60  spread
+hostbench run m60    60   120 mixed
+hostbench run s1000  1000 120 spread
+hostbench run s2000  2000 120 spread
+hostbench run s3000  3000 120 spread
+```
+
+The first run is a warm-up that generates the terrain, so don't count it. The modes are `spread` (players walk out to their own spot), `mixed` (35% AFK, 55% walking, 10% fighting), `crowd` (everyone near spawn, fighting) and `factions` (60% AFK, 30% walking, 10% fighting).
+
+**4. Read the results** in `bench/host.log`:
+
+```text
+RESULT s1000 players=1000 avg_mspt=6.88       <- your number
+RESULT s1000-jfr players=1000 avg_mspt=7.01   <- second half, with the profiler on (slightly higher)
+[verify] pairs=301624 wrong=0 ...              <- 0 wrong positions = every player saw everyone correctly
+```
+
+Each run also saves a Java Flight Recorder profile, `bench/<name>.jfr`. Compare your `RESULT` lines with [our results](#latest-results-build-p114) and the [measured machines on the Hardware page](HARDWARE.md). We'd love to see your numbers: post them in [Issues](https://github.com/MineHX/Hexa/issues) along with your CPU and host.
+
 <br>
 
 <div align="center"><sub>Will it run on your machine? <b><a href="HARDWARE.md">See Hardware →</a></b></sub></div>
