@@ -1,0 +1,82 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sun, 13 Dec 2026 18:10:00 -0600
+Subject: [PATCH] Faster redstone node lookups
+
+In VoxelBench's redstone test about 11% of all redstone time was spent
+inside Long2ObjectOpenHashMap#compute in Alternate Current's
+WireHandler#getOrAddNode, all of it on the probe loop, and clear() of
+the same map also showed up.
+
+- getOrAddNode does a plain get, and a put only when a node is added or
+  replaced, instead of compute with a new capturing lambda on every
+  lookup. getNextNode and revalidateNode don't touch the map, so the
+  nodes are the same.
+- The map is cleared after every network update, but clear() keeps the
+  table at the largest size it ever reached. After a huge network every
+  later lookup probes a big, mostly empty table and every clear() wipes
+  all of it. When an update used less than an eighth of the largest
+  size seen, the table is trimmed back down.
+
+Same redstone behaviour.
+Toggle: performance.redstone.fast-node-lookups.
+
+diff --git a/alternate/current/wire/WireHandler.java b/alternate/current/wire/WireHandler.java
+index 259b301b2c8b64cb7974a235afb260e0e991af54..096d2ba874283f7b982d9438dd1d3f8cb08bf0a3 100644
+--- a/alternate/current/wire/WireHandler.java
++++ b/alternate/current/wire/WireHandler.java
+@@ -237,6 +237,7 @@ public class WireHandler {
+ 
+     /** Map of wires and neighboring blocks. */
+     private final Long2ObjectMap<Node> nodes;
++    private int hexa$peakNodes; // Hexa - faster redstone node lookups
+     /** Queue for the breadth-first search through the network. */
+     private final Queue<WireNode> search;
+     /** Queue of updates to wires and neighboring blocks. */
+@@ -278,6 +279,25 @@ public class WireHandler {
+      * block at the given position in the level.
+      */
+     private Node getOrAddNode(BlockPos pos, BlockState state) {
++        // Hexa start - faster redstone node lookups
++        // A plain get (and a put only when the node changes) instead of compute with a new capturing lambda on every
++        // lookup. Same nodes: neither getNextNode nor revalidateNode touches the map.
++        if (com.minehx.hexa.ConfigManager.fastRedstoneNodes) {
++            final long key = pos.asLong();
++            final Node node = nodes.get(key);
++            if (node == null) {
++                final Node added = getNextNode(pos, state != null ? state : level.getBlockState(pos));
++                nodes.put(key, added);
++                return added;
++            }
++            if (node.invalid) {
++                final Node revalidated = revalidateNode(node);
++                if (revalidated != node) nodes.put(key, revalidated);
++                return revalidated;
++            }
++            return node;
++        }
++        // Hexa end - faster redstone node lookups
+         return nodes.compute(pos.asLong(), (key, node) -> {
+             if (node == null) {
+                 // If there is not yet a node at this position, retrieve and
+@@ -783,7 +803,20 @@ public class WireHandler {
+             update();
+         }
+         if (!updating) {
++            // Hexa start - faster redstone node lookups
++            // clear() keeps the table at its largest size ever, so one huge network makes every later lookup probe
++            // a big sparse table (cache misses) and every clear() wipe all of it. Shrink it again after small updates.
++            final int used = nodes.size();
+             nodes.clear();
++            if (com.minehx.hexa.ConfigManager.fastRedstoneNodes) {
++                if (used > hexa$peakNodes) {
++                    hexa$peakNodes = used;
++                } else if (hexa$peakNodes > 512 && used < hexa$peakNodes >> 3) {
++                    ((Long2ObjectOpenHashMap<Node>) nodes).trim(Math.max(64, used));
++                    hexa$peakNodes = used;
++                }
++            }
++            // Hexa end - faster redstone node lookups
+             nodeCount = 0;
+         }
+     }
