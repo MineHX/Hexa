@@ -155,6 +155,7 @@ public class ConfigManager {
     public static boolean explosionBlockCache = true;
     public static boolean skipAirContacts = true;
     public static boolean fastRedstoneNodes = true;
+    public static boolean fastLegacyText = true;
     public static boolean cannonsLoadChunks = false;
     public static boolean restTicks = true;
     public static boolean boundViewerGroups = true;
@@ -587,6 +588,9 @@ public class ConfigManager {
                     .validateType(Boolean.class)
                     .get();
             fastSnbtParse = new Setting<>(config, "performance.snbt.fast-parse", true)
+                    .validateType(Boolean.class)
+                    .get();
+            fastLegacyText = new Setting<>(config, "performance.snbt.fast-legacy-text", true)
                     .validateType(Boolean.class)
                     .get();
             fastSnbtWrite = new Setting<>(config, "performance.snbt.fast-write", true)
@@ -1189,6 +1193,10 @@ public class ConfigManager {
                 fast-parse: true
                 # Decide whether a key needs quotes without a regex. Same output.
                 fast-write: true
+                # Legacy text with section-sign colour codes (item names and lore set by plugins, chat) is split with a
+                # regex that also looks for web links. Text without a '.' can't contain a link, so it is split with a
+                # pattern that only looks for colour codes and newlines. Same components.
+                fast-legacy-text: true
 
               # Block updates.
               block-updates:
