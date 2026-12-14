@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Sun, 13 Dec 2026 18:15:00 -0600
+Subject: [PATCH] Fast legacy text
+
+CraftChatMessage splits legacy text (section-sign colour codes, as used
+by plugins for item names, lore and chat) with one regex that looks for
+colour codes, web links and newlines. The link alternative is by far
+the most expensive part: it is retried at every character. In
+VoxelBench's network (NBT) test it was about 12% of the test's time,
+building item names and lore.
+
+A link can't match without a '.', so text without one is split with a
+pattern that only has the colour code and newline groups. The newline
+group is mapped back to its usual number, so the components are the
+same.
+Toggle: performance.snbt.fast-legacy-text.
+
+diff --git a/src/main/java/org/bukkit/craftbukkit/util/CraftChatMessage.java b/src/main/java/org/bukkit/craftbukkit/util/CraftChatMessage.java
+index 3f115c561f34a8b11e4baa47a76e6fb03cc6637b..aa66d7d0ab234bd2fe6c059ca6b60013d59eaca0 100644
+--- a/src/main/java/org/bukkit/craftbukkit/util/CraftChatMessage.java
++++ b/src/main/java/org/bukkit/craftbukkit/util/CraftChatMessage.java
+@@ -57,6 +57,12 @@ public final class CraftChatMessage {
+         // Separate pattern with no group 3, new lines are part of previous string
+         private static final Pattern INCREMENTAL_PATTERN_KEEP_NEWLINES = Pattern.compile("(" + String.valueOf(org.bukkit.ChatColor.COLOR_CHAR) + "[0-9a-fk-orx])|((?:(?:https?):\\/\\/)?(?:[-\\w_\\.]{2,}\\.[a-z]{2,4}.*?(?=[\\.\\?!,;:]?(?:[" + String.valueOf(org.bukkit.ChatColor.COLOR_CHAR) + " ]|$))))", Pattern.CASE_INSENSITIVE);
+         // ChatColor.b does not explicitly reset, its more of empty
++        // Hexa start - fast legacy text
++        // The URL alternative can't match without a '.', and it is by far the most expensive part of the pattern (it is
++        // retried at every character). Strings without a '.' use these instead: same colour and newline groups.
++        private static final Pattern HEXA_NO_URL_PATTERN = Pattern.compile("(" + String.valueOf(org.bukkit.ChatColor.COLOR_CHAR) + "[0-9a-fk-orx])|(\\n)", Pattern.CASE_INSENSITIVE);
++        private static final Pattern HEXA_NO_URL_PATTERN_KEEP_NEWLINES = Pattern.compile("(" + String.valueOf(org.bukkit.ChatColor.COLOR_CHAR) + "[0-9a-fk-orx])", Pattern.CASE_INSENSITIVE);
++        // Hexa end - fast legacy text
+         private static final Style EMPTY = Style.EMPTY.withItalic(false); // Paper - Improve Legacy Component serialization size
+         private static final Style RESET = Style.EMPTY.withBold(false).withItalic(false).withUnderlined(false).withStrikethrough(false).withObfuscated(false);
+ 
+@@ -76,7 +82,11 @@ public final class CraftChatMessage {
+             }
+             this.list.add(this.currentChatComponent);
+ 
+-            Matcher matcher = (keepNewlines ? StringMessage.INCREMENTAL_PATTERN_KEEP_NEWLINES : StringMessage.INCREMENTAL_PATTERN).matcher(message);
++            // Hexa start - fast legacy text
++            final boolean hexaNoUrl = com.minehx.hexa.ConfigManager.fastLegacyText && message.indexOf('.') < 0;
++            Matcher matcher = hexaNoUrl ? (keepNewlines ? StringMessage.HEXA_NO_URL_PATTERN_KEEP_NEWLINES : StringMessage.HEXA_NO_URL_PATTERN).matcher(message)
++                : (keepNewlines ? StringMessage.INCREMENTAL_PATTERN_KEEP_NEWLINES : StringMessage.INCREMENTAL_PATTERN).matcher(message);
++            // Hexa end - fast legacy text
+             String match = null;
+             boolean needsAdd = false;
+             boolean hasReset = false; // Paper - Improve Legacy Component serialization size
+@@ -86,6 +96,8 @@ public final class CraftChatMessage {
+                     // NOOP
+                 }
+                 int index = matcher.start(groupId);
++                final int hexaMatchGroup = groupId; // Hexa - fast legacy text
++                if (hexaNoUrl && groupId == 2) groupId = 3; // Hexa - fast legacy text: the newline group is the 2nd here
+                 if (index > this.currentIndex) {
+                     needsAdd = false;
+                     this.appendNewComponent(index);
+@@ -167,7 +179,7 @@ public final class CraftChatMessage {
+                     this.currentChatComponent = null;
+                     break;
+                 }
+-                this.currentIndex = matcher.end(groupId);
++                this.currentIndex = matcher.end(hexaMatchGroup); // Hexa - fast legacy text
+             }
+ 
+             if (this.currentIndex < message.length() || needsAdd) {
