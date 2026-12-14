@@ -154,6 +154,7 @@ public class ConfigManager {
     public static boolean skipNoopNeighbourUpdates = true;
     public static boolean explosionBlockCache = true;
     public static boolean skipAirContacts = true;
+    public static boolean fastRedstoneNodes = true;
     public static boolean cannonsLoadChunks = false;
     public static boolean restTicks = true;
     public static boolean boundViewerGroups = true;
@@ -595,6 +596,9 @@ public class ConfigManager {
                     .validateType(Boolean.class)
                     .get();
             skipNoopNeighbourUpdates = new Setting<>(config, "performance.block-updates.skip-noop-neighbour-updates", true)
+                    .validateType(Boolean.class)
+                    .get();
+            fastRedstoneNodes = new Setting<>(config, "performance.redstone.fast-node-lookups", true)
                     .validateType(Boolean.class)
                     .get();
             skipAirContacts = new Setting<>(config, "performance.entities.skip-air-contacts", true)
@@ -1197,6 +1201,13 @@ public class ConfigManager {
                 # blocks that react are updated as before, and so is everything while a plugin listens for
                 # BlockPhysicsEvent.
                 skip-noop-neighbour-updates: true
+
+              # Redstone.
+              redstone:
+                # Alternate Current (redstone-implementation: ALTERNATE_CURRENT): look wire nodes up with a plain get
+                # instead of compute with a new lambda each time, and shrink the node table again after a huge network
+                # grew it, so later updates don't probe and wipe a big, mostly empty table. Same redstone behaviour.
+                fast-node-lookups: true
 
               # Explosions.
               explosions:

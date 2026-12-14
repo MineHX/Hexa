@@ -16,6 +16,7 @@ public final class MemoryReleaser {
     private static long emptySince = -1L;
     private static boolean released;
     private static boolean warned;
+    private static boolean blocked;
 
     private MemoryReleaser() {}
 
@@ -25,16 +26,19 @@ public final class MemoryReleaser {
         if (idleMinutes <= 0) {
             return;
         }
+        if (blocked) return; // a full collection would free nothing back to the OS
         if (!warned) {
             warned = true;
             final MemoryUsage heap = ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
-            if (heap.getInit() > 0 && heap.getMax() > 0 && heap.getInit() >= heap.getMax()) {
-                System.out.println("[Hexa] Idle memory release is on, but -Xms equals -Xmx, so the JVM keeps all of its heap."
-                    + " Start with a lower -Xms (for example -Xms1G) to let Hexa return unused memory when the server is empty.");
-            }
-            if (ManagementFactory.getRuntimeMXBean().getInputArguments().contains("-XX:+DisableExplicitGC")) {
-                System.out.println("[Hexa] Idle memory release is on, but -XX:+DisableExplicitGC (part of Aikar's flags) blocks it."
-                    + " Remove that flag, or use ZGC (-XX:+UseZGC), which returns unused memory by itself.");
+            final boolean fixedHeap = heap.getInit() > 0 && heap.getMax() > 0 && heap.getInit() >= heap.getMax();
+            final boolean noExplicitGc = ManagementFactory.getRuntimeMXBean().getInputArguments().contains("-XX:+DisableExplicitGC");
+            // one line, and only the reason that matters: a fixed heap (-Xms = -Xmx, as in Aikar's flags) is usually
+            // deliberate, so it isn't worth a warning on top of the GC flag
+            if (fixedHeap || noExplicitGc) {
+                System.out.println("[Hexa] Idle memory release is off with these JVM flags (" + (fixedHeap ? "-Xms equals -Xmx" : "-XX:+DisableExplicitGC")
+                    + "). That's fine for a fixed-size server; set memory.release-after-idle-minutes: 0 in hexa.yml to hide this.");
+                blocked = true;
+                return;
             }
         }
         if (!Bukkit.getOnlinePlayers().isEmpty()) {
