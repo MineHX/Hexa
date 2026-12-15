@@ -195,19 +195,59 @@ Click a jar to see exactly what each cell above stands for, in their words.
 
 </details>
 
-Our numbers come with their test setup (a GravelHost Premium plan in Dallas, Ryzen 9 5950X, 10 GB of RAM, bot players) and the full history is in [Benchmarks](BENCHMARKS.md). The paid jars' numbers are their own claims, quoted as published; they don't say what hardware they used. The one exception is TequilaSpigot below, which we ran ourselves.
+Our numbers come with their test setup (a GravelHost Premium plan in Dallas, Ryzen 9 5950X, 10 GB of RAM, bot players) and the full history is in [Benchmarks](BENCHMARKS.md). The paid jars' numbers are their own claims, quoted as published; they don't say what hardware they used. The one exception is [TequilaSpigot](#hexa-vs-tequilaspigot), which we ran ourselves.
 
-## The one we ran ourselves: TequilaSpigot
+## Hexa vs. TequilaSpigot
 
-Same laptop, same Minecraft version, default configs on both.
+TequilaSpigot is the only paid jar here that we've run ourselves. **The short version: Hexa used far less CPU with a player online and in the redstone test. Tequila won TNT, and it's still the better jar for cannons.**
 
-| Test | Hexa | TequilaSpigot | Result |
+### What we measured
+
+Same laptop, Minecraft 1.21.11 and the default configs on both, because that's what you get when you download a jar and run it. Lower is better.
+
+| Test | Hexa | TequilaSpigot | Winner |
 |---|---:|---:|---|
-| One player AFK, median tick | **1.3 ms** | 3.6 ms | Hexa, 64% lower |
-| Redstone, 1,600 pistons, CPU per tick | **14.8 ms** | 48.2 ms | Hexa, 69% lower |
-| 1,200 TNT, CPU per tick | 5.6 ms | **5.0 ms** | Tequila, 11% lower |
+| One player AFK, median tick | **1.3 ms** | 3.6 ms | **Hexa**, 64% lower |
+| One player AFK, 95th percentile | **1.8 ms** | 4.6 ms | **Hexa**, 61% lower |
+| Redstone, 1,600 pistons: CPU per tick | **14.8 ms** | 48.2 ms | **Hexa**, 69% lower |
+| Redstone: longest gap between ticks | **56 ms** | 313 ms | **Hexa** |
+| 1,200 TNT: CPU per tick | 5.6 ms | **5.0 ms** | **Tequila**, 11% lower |
+| 1,200 TNT: CPU per 1,000 blocks broken | 105 ms | **81 ms** | **Tequila**, 23% lower |
+| 1,200 TNT: how many exploded | 1,180 | **1,200** | **Tequila** |
+| Empty server, median tick | 0.2 to 0.3 ms | 0.3 ms | Tie |
 
-Tequila also set off all 1,200 TNT, while Hexa left 20 unexploded. For cannons, it's still the one to beat. Every run, the setup and the caveats are in [Benchmarks](BENCHMARKS.md#head-to-head-tequilaspigot).
+### What these results don't prove
+
+- **We lost TNT, and not only on speed.** Hexa left 20 of the 1,200 TNT unexploded in both runs. We don't know why yet, and it could be a bug.
+- **Hexa was slow the first time.** Its first TNT run used twice the CPU of Tequila's first run (3,172 vs. 1,563 ms). The table uses each server's second run.
+- **The redstone win may be partly one setting.** Hexa turns on Paper's Alternate Current by default and Tequila ships with `VANILLA`. Tequila owners can switch it on too, and we haven't tested how much of the gap that closes.
+- **At one player, you wouldn't feel the difference.** 1.3 ms and 3.6 ms are both far below the 50 ms limit. We haven't compared them with a full server.
+- **No real cannons were fired.** The test sets off plain TNT. Sand, cannon timing, and shots that cross chunks are what Tequila is built for, and we didn't measure them.
+- **It's a small test, and we made one of the jars.** Two benchmark runs per server on a laptop, each with its own generated world. Run it yourself if you can: the steps and every run are in [Benchmarks](BENCHMARKS.md#head-to-head-tequilaspigot).
+
+### What you get
+
+| | Hexa | TequilaSpigot |
+|:---|:---|:---|
+| **Price** | Free | $300, with a 24-hour trial |
+| **Source code** | Open, GPLv3 | Not stated |
+| **Minecraft** | 1.21.11 only | 1.20, 1.21.11, 26.2, 26.3 |
+| **Based on** | Purpur | Paper, with some Pufferfish features |
+| **Cannon behavior** | Vanilla 1.21.11 | Pick from 1.8 up to 1.21.10 |
+| **TNT** | Merges identical TNT, block cache, Paper's faster explosions | Merges TNT, fewer and faster rays, optional fixed blast size, movement shortcuts for TNT and sand |
+| **Cannons without players nearby** | Optional, off by default | On by default |
+| **Obsidian durability** | Needs a plugin | Built in, set per block |
+| **Combat** | Modern 1.21, with hits sent right away | 1.8 or modern, with knockback tuned per world |
+| **Large player counts** | Tested with up to 3,000 bots | No numbers published |
+| **Lag tools** | Lag Shield, `/hexa bar`, `/hexa stats`, spark | spark |
+| **Updating** | `/update` | Download each new jar |
+| **Their own benchmarks** | [Published with the setup and test kit](BENCHMARKS.md) | −25% cannon tick time vs. their previous version, no hardware given |
+
+### Which one should you pick?
+
+- **Pick TequilaSpigot** if cannons are the point of your server: factions or raiding where players expect 1.8-style shots, obsidian durability and tuned knockback. It's also the one to get if you need Minecraft 26.x.
+- **Pick Hexa** for almost everything else: survival, hubs, events, redstone-heavy servers or big crowds, or if $300 isn't in the budget.
+- **Running factions and not sure?** Use Tequila's 24-hour trial, fire your own cannons on both, and go with what you see. That tells you more than our TNT test can.
 
 ## The closest crowd comparison: NusaSpigot
 
