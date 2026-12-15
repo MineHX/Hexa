@@ -154,6 +154,7 @@ public class ConfigManager {
     public static boolean skipNoopNeighbourUpdates = true;
     public static boolean explosionBlockCache = true;
     public static boolean fastBlastRays = true;
+    public static boolean reuseBlastRays = true;
     public static boolean skipPlainContacts = true;
     public static boolean skipAirContacts = true;
     public static boolean fastRedstoneNodes = true;
@@ -614,6 +615,9 @@ public class ConfigManager {
                     .validateType(Boolean.class)
                     .get();
             fastBlastRays = new Setting<>(config, "performance.explosions.fast-rays", true)
+                    .validateType(Boolean.class)
+                    .get();
+            reuseBlastRays = new Setting<>(config, "performance.explosions.reuse-rays", true)
                     .validateType(Boolean.class)
                     .get();
             explosionBlockCache = new Setting<>(config, "performance.explosions.block-cache", true)
@@ -1237,6 +1241,10 @@ public class ConfigManager {
                 # when the blast can't get out of the water it is in, and skip exposure checks in open air. Same blast,
                 # same blocks destroyed, same knockback. Explosions with fire or custom rules use the normal path.
                 fast-rays: true
+                # TNT that explodes exactly where another one just did (merged or stacked TNT, so most cannon shots) only
+                # walks the rays that are strong enough to break something. The others are checked again when a block on
+                # their way changes. Same blast, same blocks destroyed. Needs fast-rays.
+                reuse-rays: true
             
               # Chunk sending.
               chunk-loading:
