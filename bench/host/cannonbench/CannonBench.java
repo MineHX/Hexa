@@ -91,7 +91,7 @@ public final class CannonBench extends JavaPlugin implements Listener {
         }
     }
 
-    // ---- player-built cannons: /cannonbench load <name> [shots] [ticks between shots]
+    // ---- player-built cannons: /cannonbench load <name> [shots] [ticks between shots] [vanilla|eigencraft|alternate_current]
     // Reads plugins/CannonBench/cannons/<name>.cannon.gz, fills every dispenser with TNT and presses the cannon's own button.
 
     private static final int BASE_X = 0, BASE_Y = 60, BASE_Z = 0, LENGTH = 320;
@@ -115,6 +115,7 @@ public final class CannonBench extends JavaPlugin implements Listener {
             this.world = new WorldCreator(worldName).generator(new ChunkGenerator() {}).generateStructures(false).createWorld();
             this.world.setAutoSave(false);
         }
+        if (args.length > 4) this.redstone(args[4]);
         final String[] head = lines.getFirst().split(" ");
         final int sx = Integer.parseInt(head[0]), sy = Integer.parseInt(head[1]), sz = Integer.parseInt(head[2]), palette = Integer.parseInt(head[3]);
         for (int x = -3; x <= (sx + 48) >> 4; ++x) for (int z = -4; z <= LENGTH >> 4; ++z) this.world.addPluginChunkTicket(x, z, this);
@@ -130,19 +131,24 @@ public final class CannonBench extends JavaPlugin implements Listener {
                 data[i] = Bukkit.createBlockData(text.replaceAll("\\[.*", ""));
             }
         }
-        final List<Block> placed = new ArrayList<>(), dispensers = new ArrayList<>(), buttons = new ArrayList<>();
+        final List<Block> placed = new ArrayList<>(), dispensers = new ArrayList<>(), buttons = new ArrayList<>(), sandbots = new ArrayList<>();
         for (int i = 1 + palette; i < lines.size(); ++i) {
             final String[] b = lines.get(i).split(" ");
             final Block block = this.world.getBlockAt(BASE_X + Integer.parseInt(b[0]), BASE_Y + Integer.parseInt(b[1]), BASE_Z + Integer.parseInt(b[2]));
             block.setBlockData(data[Integer.parseInt(b[3])], false);
             if (block.getType() == Material.DISPENSER) dispensers.add(block);
             if (block.getType().name().endsWith("_BUTTON")) buttons.add(block);
+            if (block.getType() == Material.RED_SANDSTONE) sandbots.add(block.getRelative(BlockFace.DOWN)); // marks where factions servers put sandbots
             if (block.getType() == Material.OBSIDIAN || block.getType() == Material.DISPENSER) placed.add(block);
         }
         for (final Block block : dispensers) {
             if (block.getState(false) instanceof Dispenser dispenser) for (int slot = 0; slot < 9; ++slot) dispenser.getInventory().setItem(slot, new ItemStack(Material.TNT, 64));
         }
-        this.say(name + ": " + dispensers.size() + " dispensers loaded, " + buttons.size() + " button");
+        this.say(name + ": " + dispensers.size() + " dispensers loaded, " + buttons.size() + " button, " + sandbots.size() + " sandbots");
+        this.getServer().getScheduler().runTaskTimer(this, task -> {
+            if (!this.busy) task.cancel();
+            else for (final Block block : sandbots) if (block.isEmpty()) block.setType(Material.SAND, true);
+        }, 1L, 2L);
         this.watch(new Location(this.world, sx + 45, BASE_Y + 50, sz / 2.0 + 10, 90, 25));
         this.explosions = this.wallExplosions = this.cannonHits = 0;
         this.counting = true;
@@ -150,11 +156,11 @@ public final class CannonBench extends JavaPlugin implements Listener {
         final int[] tick = {0};
         final long[] cpu = new long[2];
         final int[] seen = {0};
-        this.later(200, () -> {
+        this.later(400, () -> { // the sand columns fill up first
             cpu[0] = this.cpu();
             for (int s = 0; s < shots; ++s) this.later(60 + s * gap, () -> buttons.forEach(this::press));
             this.getServer().getScheduler().runTaskTimer(this, task -> {
-                int alive = 0, falling = 0;
+                int alive = 0, falling = 0; // TNT and falling sand right now
                 double speed = 0, farX = 0, farZ = 0, farY = 0;
                 for (final Entity entity : this.world.getEntities()) {
                     if (entity instanceof org.bukkit.entity.FallingBlock) ++falling;
@@ -177,6 +183,21 @@ public final class CannonBench extends JavaPlugin implements Listener {
             }, 0L, 1L);
         });
         return true;
+    }
+
+    /** Switches this world's redstone engine (Paper's misc.redstone-implementation) without touching the config file. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private void redstone(final String engine) {
+        try {
+            final Object level = this.world.getClass().getMethod("getHandle").invoke(this.world);
+            final Object misc = level.getClass().getMethod("paperConfig").invoke(level);
+            final Object section = misc.getClass().getField("misc").get(misc);
+            final java.lang.reflect.Field field = section.getClass().getField("redstoneImplementation");
+            field.set(section, Enum.valueOf((Class) field.getType(), engine.toUpperCase(Locale.ROOT)));
+            this.say("redstone engine: " + field.get(section));
+        } catch (final ReflectiveOperationException | IllegalArgumentException ex) {
+            this.say("could not switch the redstone engine: " + ex);
+        }
     }
 
     /** Presses a button the way a player does. The API has no call for it, so this goes through the server's own method. */
@@ -364,6 +385,10 @@ public final class CannonBench extends JavaPlugin implements Listener {
         ++this.explosions;
         final double x = event.getLocation().getX();
         if (this.world.getName().startsWith("cannon_")) {
+            if (event.blockList().size() > 0 && this.cannonHits++ < 8) {
+                final Location at = event.getLocation();
+                this.getLogger().info(String.format(Locale.ROOT, "damage #%d at (%.1f %.1f %.1f), %d blocks, standing in %s", this.cannonHits, at.getX(), at.getY() - BASE_Y, at.getZ(), event.blockList().size(), at.getBlock().getType()));
+            }
             if (event.getLocation().getZ() > 40 || event.getLocation().getZ() < -10 || x < -10 || x > 30) ++this.wallExplosions;
             return;
         }
