@@ -48,7 +48,7 @@ import org.bukkit.util.Vector;
  */
 final class RaidBench implements Listener {
 
-    private static final int LEVELS = 10, LEVEL_HEIGHT = 7, TOP_LEVEL = 313, FLOOR = TOP_LEVEL - (LEVELS - 1) * LEVEL_HEIGHT - 1, TOP = 316;
+    private static final int LEVELS = 10, LEVEL_HEIGHT = 7, TOP_LEVEL = 313, FLOOR = TOP_LEVEL - (LEVELS - 1) * LEVEL_HEIGHT - 4, TOP = 316;
     private static final int COLUMNS = 3, SPACING = 6, CANNON_GAP = 20, BARRELS = COLUMNS * LEVELS, CHARGES = 6;
     private static final int CHARGE_PULSES = 3, SHOT_PULSES = 3, PULSE_GAP = 5, CHARGE_START = 11, LAUNCH = 30, FLIGHT = 12;
     private static final int SHOT_TNT = SHOT_PULSES * 10, CHARGE_TNT = CHARGE_PULSES * CHARGES * 3;
@@ -374,6 +374,11 @@ final class RaidBench implements Listener {
         if (!this.counting || event.getLocation().getWorld() != this.world) return;
         ++this.exploded;
         if (event.getLocation().getX() > WALL_X - 4) ++this.atWalls;
+        if (event.getLocation().getX() < 30 && !event.blockList().isEmpty() && this.cannonHits < 60) {
+            final Location at = event.getLocation();
+            this.plugin.getLogger().info(String.format(Locale.ROOT, "cannon hit at (%.2f %.2f %.2f) in %s, speed %s, tick %d of the volley: %s", at.getX(), at.getY(), at.getZ(), at.getBlock().getType(),
+                event.getEntity().getVelocity(), Bukkit.getCurrentTick() - this.volleyStart, event.blockList().getFirst()));
+        }
         for (final Block block : event.blockList()) {
             final int x = block.getX() - WALL_X;
             if (x < -20) ++this.cannonHits;
