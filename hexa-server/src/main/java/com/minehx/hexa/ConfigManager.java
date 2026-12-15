@@ -153,6 +153,8 @@ public class ConfigManager {
     public static boolean skipUnheardPhysicsEvents = true;
     public static boolean skipNoopNeighbourUpdates = true;
     public static boolean explosionBlockCache = true;
+    public static boolean fastBlastRays = true;
+    public static boolean skipPlainContacts = true;
     public static boolean skipAirContacts = true;
     public static boolean fastRedstoneNodes = true;
     public static boolean fastLegacyText = true;
@@ -606,6 +608,12 @@ public class ConfigManager {
                     .validateType(Boolean.class)
                     .get();
             skipAirContacts = new Setting<>(config, "performance.entities.skip-air-contacts", true)
+                    .validateType(Boolean.class)
+                    .get();
+            skipPlainContacts = new Setting<>(config, "performance.entities.skip-plain-contacts", true)
+                    .validateType(Boolean.class)
+                    .get();
+            fastBlastRays = new Setting<>(config, "performance.explosions.fast-rays", true)
                     .validateType(Boolean.class)
                     .get();
             explosionBlockCache = new Setting<>(config, "performance.explosions.block-cache", true)
@@ -1074,6 +1082,9 @@ public class ConfigManager {
                 # the chunk sections they pass through are empty, skip that walk: air has no effect. Falling sand, TNT,
                 # items and arrows in open air get much cheaper. Same result.
                 skip-air-contacts: true
+                # TNT, falling blocks and items: skip the block contact check when every block around the movement is one
+                # that does nothing on contact (air, stone, sand...) and there is no fluid. Same behaviour.
+                skip-plain-contacts: true
                 # Entities that are not moving at all skip the whole collision pass (from VMP). Same result.
                 skip-zero-movement: true
                 # Don't push mobs and players apart when they touch (every one of them scanned for that every tick).
@@ -1222,6 +1233,10 @@ public class ConfigManager {
                 # Look up the blocks a blast reaches in a flat array around its centre instead of a hash map, and read
                 # block resistance without boxing it. Same blast, same blocks destroyed.
                 block-cache: true
+                # Walk the rays of a blast over flat, reused arrays, end them once only open sky is left ahead, skip them
+                # when the blast can't get out of the water it is in, and skip exposure checks in open air. Same blast,
+                # same blocks destroyed, same knockback. Explosions with fire or custom rules use the normal path.
+                fast-rays: true
             
               # Chunk sending.
               chunk-loading:

@@ -61,7 +61,7 @@ Both servers on the same laptop, one after the other, **with the configs they sh
 
 - **Redstone with Alternate Current on Tequila:** two runs, 17.7 and 17.9 ms of CPU per tick, 140.6 ms per 8-tick cycle in both, longest gap 67 and 68 ms, no gaps over 100 ms. Everything else stayed at its default.
 - **Date and machine:** December 14, 2026. Ryzen AI 7 350 laptop, 32 GB of RAM, Windows 11, Java 25.
-- **Builds:** both Minecraft 1.21.11. Tequila `0a95d6a`, Hexa `f4ecfa6`. View and simulation distance 10 on both.
+- **Builds:** both Minecraft 1.21.11. Tequila `0a95d6a` (its September 9, 2026 release, the latest version we have), Hexa `f4ecfa6`. View and simulation distance 10 on both.
 - **Redstone and TNT:** VoxelBench 3.0.0, `/bench test redstone` and `/bench test explosion 1200`, twice per server. The first run is a warm-up, so the top table uses the second. VoxelBench's own TNT limit was raised from 200 to 1,200 on both.
 - **AFK:** one real player, `spark tps` about a minute after joining, 10-second window.
 - **Why CPU time and not MSPT:** VoxelBench throws out samples it thinks are noisy. It dropped 40% of them in Tequila's first redstone run and 81% in its second, which moved its average MSPT from 47.5 to 62.2 ms while the CPU time barely changed.

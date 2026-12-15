@@ -199,7 +199,7 @@ Our numbers come with their test setup (a GravelHost Premium plan in Dallas, Ryz
 
 ## Hexa vs. TequilaSpigot
 
-TequilaSpigot is the only paid jar here that we've run ourselves. **The short version: on default settings, Hexa used far less CPU with a player online and in the redstone test, though one setting brings Tequila's redstone close. Tequila won TNT, and it's still the better jar for cannons.**
+TequilaSpigot is the only paid jar here that we've run ourselves (its September 9, 2026 release, the latest version we have). **The short version: on default settings, Hexa used far less CPU with a player online and in the redstone test, though one setting brings Tequila's redstone close. Tequila won TNT, and it's still the better jar for cannons.**
 
 ### What we measured
 
