@@ -1,0 +1,207 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Mon, 14 Dec 2026 23:10:00 -0600
+Subject: [PATCH] Fast blast rays
+
+Tracing the 1,352 rays of each blast was about 69% of explosion time with
+1,200 TNT. For blasts with plain block resistance, no fire and no custom
+damage calculator, com.minehx.hexa.BlastRays now does it:
+
+- Blocks around the blast are read once into flat arrays that are reused
+  between blasts, instead of a hash map and an object per block.
+- A rising ray ends once it is above every block around (heightmap).
+- When even the strongest ray dies in the block the blast starts in (TNT
+  in water), no ray is traced. This also draws no random numbers.
+- Entity exposure reads the same arrays, and is 1 without tracing when
+  both the blast and the entity are above every block around.
+
+Same steps and float maths, so the same blocks in the same order. Other
+blasts, and blasts inside another blast, use the normal path.
+Toggle: performance.explosions.fast-rays.
+
+diff --git a/net/minecraft/world/level/ServerExplosion.java b/net/minecraft/world/level/ServerExplosion.java
+index ceeb6240af85414293d9a4502c552dff89301b40..dea0cfd91f691a62d4a2a7314916b77bd173a41d 100644
+--- a/net/minecraft/world/level/ServerExplosion.java
++++ b/net/minecraft/world/level/ServerExplosion.java
+@@ -173,6 +173,33 @@ public class ServerExplosion implements Explosion {
+     }
+     // Hexa end - explosion block cache
+ 
++    // Hexa start - fast blast rays
++    // See com.minehx.hexa.BlastRays. Used when the source changes neither block resistance nor which blocks may explode.
++    private com.minehx.hexa.@Nullable BlastRays hexa$rays;
++    private final boolean hexa$plainBlast;
++
++    private static final ClassValue<Boolean> HEXA_PLAIN_BLOCK_CHOICE = new ClassValue<>() {
++        @Override
++        protected Boolean computeValue(final Class<?> type) {
++            try {
++                return type.getMethod("shouldBlockExplode", Explosion.class, net.minecraft.world.level.BlockGetter.class, BlockPos.class, BlockState.class, float.class).getDeclaringClass() == Entity.class;
++            } catch (final ReflectiveOperationException | RuntimeException ex) {
++                return Boolean.FALSE;
++            }
++        }
++    };
++
++    // Moonrise's caches: with fast rays, only entities reaching outside the cached area need them
++    private void hexa$initCaches() {
++        if (this.blockCache != null) return;
++        this.blockCache = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
++        this.chunkPosCache = new long[CHUNK_CACHE_WIDTH * CHUNK_CACHE_WIDTH];
++        java.util.Arrays.fill(this.chunkPosCache, ChunkPos.INVALID_CHUNK_POS);
++        this.chunkCache = new net.minecraft.world.level.chunk.LevelChunk[CHUNK_CACHE_WIDTH * CHUNK_CACHE_WIDTH];
++        this.directMappedBlockCache = new ca.spottedleaf.moonrise.patches.collisions.ExplosionBlockCache[BLOCK_EXPLOSION_CACHE_WIDTH * BLOCK_EXPLOSION_CACHE_WIDTH * BLOCK_EXPLOSION_CACHE_WIDTH];
++    }
++    // Hexa end - fast blast rays
++
+     private ca.spottedleaf.moonrise.patches.collisions.ExplosionBlockCache getOrCacheExplosionBlock(final int x, final int y, final int z,
+                                                                                                     final long key, final boolean calculateResistance) {
+         // Hexa start - explosion block cache
+@@ -229,7 +256,7 @@ public class ServerExplosion implements Explosion {
+     private boolean clipsAnything(final Vec3 from, final Vec3 to,
+                                   final ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.LazyEntityCollisionContext context,
+                                   final ca.spottedleaf.moonrise.patches.collisions.ExplosionBlockCache[] blockCache,
+-                                  final BlockPos.MutableBlockPos currPos) {
++                                  final BlockPos.MutableBlockPos currPos, final com.minehx.hexa.@Nullable BlastRays hexaRays) { // Hexa - fast blast rays
+         // assume that context.delegated = false
+         final double adjX = ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_EPSILON * (from.x - to.x);
+         final double adjY = ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_EPSILON * (from.y - to.y);
+@@ -273,6 +300,16 @@ public class ServerExplosion implements Explosion {
+         for (;;) {
+             currPos.set(currX, currY, currZ);
+ 
++            // Hexa start - fast blast rays
++            if (hexaRays != null) {
++                final BlockState state = hexaRays.state(currX, currY, currZ);
++                if (state != null && !((ca.spottedleaf.moonrise.patches.collisions.block.CollisionBlockState)state).moonrise$emptyContextCollisionShape()) {
++                    net.minecraft.world.phys.shapes.VoxelShape shape = ((ca.spottedleaf.moonrise.patches.collisions.block.CollisionBlockState)state).moonrise$getConstantContextCollisionShape();
++                    if (shape == null) shape = state.getCollisionShape(this.level, currPos, context);
++                    if (!shape.isEmpty() && shape.clip(from, to, currPos) != null) return true;
++                }
++            } else {
++            // Hexa end - fast blast rays
+             // ClipContext.Block.COLLIDER -> BlockBehaviour.BlockStateBase::getCollisionShape
+             // ClipContext.Fluid.NONE -> ignore fluids
+ 
+@@ -309,6 +346,7 @@ public class ServerExplosion implements Explosion {
+                     return true;
+                 }
+             }
++            } // Hexa - fast blast rays
+ 
+             if (normalizedCurrX > 1.0 && normalizedCurrY > 1.0 && normalizedCurrZ > 1.0) {
+                 return false;
+@@ -338,9 +376,16 @@ public class ServerExplosion implements Explosion {
+     }
+ 
+     private float getSeenFraction(final Vec3 source, final Entity target,
+-                                   final ca.spottedleaf.moonrise.patches.collisions.ExplosionBlockCache[] blockCache,
++                                   ca.spottedleaf.moonrise.patches.collisions.ExplosionBlockCache[] blockCache, // Hexa - fast blast rays
+                                    final BlockPos.MutableBlockPos blockPos) {
+         final AABB boundingBox = target.getBoundingBox();
++        // Hexa start - fast blast rays
++        final com.minehx.hexa.BlastRays hexaRays = this.hexa$rays != null && this.hexa$rays.contains(boundingBox) ? this.hexa$rays : null;
++        if (hexaRays == null) {
++            this.hexa$initCaches();
++            blockCache = this.directMappedBlockCache;
++        }
++        // Hexa end - fast blast rays
+         final double diffX = boundingBox.maxX - boundingBox.minX;
+         final double diffY = boundingBox.maxY - boundingBox.minY;
+         final double diffZ = boundingBox.maxZ - boundingBox.minZ;
+@@ -375,7 +420,7 @@ public class ServerExplosion implements Explosion {
+                             Math.fma(dz, diffZ, offZ)
+                     );
+ 
+-                    if (!this.clipsAnything(from, source, context, blockCache, blockPos)) {
++                    if (!this.clipsAnything(from, source, context, blockCache, blockPos, hexaRays)) { // Hexa - fast blast rays
+                         ++missedRays;
+                     }
+                 }
+@@ -405,6 +450,7 @@ public class ServerExplosion implements Explosion {
+         this.damageSource = damageSource == null ? level.damageSources().explosion(this) : damageSource;
+         this.damageCalculator = damageCalculator == null ? this.makeDamageCalculator(source) : damageCalculator;
+         this.hexa$plainResistance = damageCalculator == null && (source == null || HEXA_PLAIN_RESISTANCE.get(source.getClass())); // Hexa - explosion block cache
++        this.hexa$plainBlast = this.hexa$plainResistance && !fire && (source == null || HEXA_PLAIN_BLOCK_CHOICE.get(source.getClass())); // Hexa - fast blast rays
+         // Paper start - add yield
+         this.yield = this.blockInteraction == Explosion.BlockInteraction.DESTROY_WITH_DECAY ? 1.0F / this.radius : 1.0F;
+         this.yield = Double.isFinite(this.yield) ? this.yield : 0; // Paper - Don't allow infinite default yields
+@@ -464,6 +510,12 @@ public class ServerExplosion implements Explosion {
+         final ObjectArrayList<BlockPos> ret = new ObjectArrayList<>();
+ 
+         final Vec3 center = this.center;
++        // Hexa start - fast blast rays
++        if (this.hexa$rays != null) {
++            this.hexa$rays.trace(CACHED_RAYS, center, this.radius, this.level.random, ret);
++            return ret;
++        }
++        // Hexa end - fast blast rays
+ 
+         final ca.spottedleaf.moonrise.patches.collisions.ExplosionBlockCache[] blockCache = this.directMappedBlockCache;
+ 
+@@ -714,14 +766,15 @@ public class ServerExplosion implements Explosion {
+ 
+     public int explode() {
+         // Paper start - collision optimisations
+-        this.blockCache = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
+-        this.chunkPosCache = new long[CHUNK_CACHE_WIDTH * CHUNK_CACHE_WIDTH];
+-        java.util.Arrays.fill(this.chunkPosCache, ChunkPos.INVALID_CHUNK_POS);
+-        this.chunkCache = new net.minecraft.world.level.chunk.LevelChunk[CHUNK_CACHE_WIDTH * CHUNK_CACHE_WIDTH];
+-        this.directMappedBlockCache = new ca.spottedleaf.moonrise.patches.collisions.ExplosionBlockCache[BLOCK_EXPLOSION_CACHE_WIDTH * BLOCK_EXPLOSION_CACHE_WIDTH * BLOCK_EXPLOSION_CACHE_WIDTH];
++        // Hexa start - fast blast rays
+         this.mutablePos = new BlockPos.MutableBlockPos();
++        final boolean hexaFastRays = this.hexa$plainBlast && com.minehx.hexa.ConfigManager.fastBlastRays;
++        if (!hexaFastRays) {
++        this.hexa$initCaches();
+         // Paper end - collision optimisations
+         this.hexa$openCache(); // Hexa - explosion block cache
++        }
++        // Hexa end - fast blast rays
+         try { // Hexa - explosion block cache
+         // Purpur start - add PreExplodeEvents
+         if (this.source != null) {
+@@ -741,6 +794,15 @@ public class ServerExplosion implements Explosion {
+         }
+         // Purpur end - Add PreExplodeEvents
+         this.level.gameEvent(this.source, GameEvent.EXPLODE, this.center);
++        // Hexa start - fast blast rays: opened after the events above, which may change blocks
++        if (hexaFastRays) {
++            this.hexa$rays = com.minehx.hexa.BlastRays.open(this.level, this.center, this.radius);
++            if (this.hexa$rays == null) { // too large, or inside another blast
++                this.hexa$initCaches();
++                this.hexa$openCache();
++            }
++        }
++        // Hexa end - fast blast rays
+         List<BlockPos> list = this.calculateExplodedPositions();
+         this.hurtEntities();
+         if (this.interactsWithBlocks()) {
+@@ -762,7 +824,15 @@ public class ServerExplosion implements Explosion {
+         this.mutablePos = null;
+         // Paper end - collision optimisations
+         return list.size();
+-        } finally { this.hexa$closeCache(); } // Hexa - explosion block cache
++        } finally {
++            this.hexa$closeCache(); // Hexa - explosion block cache
++            // Hexa start - fast blast rays
++            if (this.hexa$rays != null) {
++                this.hexa$rays.close();
++                this.hexa$rays = null;
++            }
++            // Hexa end - fast blast rays
++        }
+     }
+ 
+     private static void addOrAppendStack(List<ServerExplosion.StackCollector> stackCollectors, ItemStack stack, BlockPos pos) {
+@@ -844,6 +914,11 @@ public class ServerExplosion implements Explosion {
+ 
+     // Paper start - Optimize explosions
+     private float getBlockDensity(Vec3 vec3d, Entity entity) {
++        // Hexa start - fast blast rays: both above every block around, so nothing can be in between
++        if (this.hexa$rays != null && this.hexa$rays.inOpenSky(vec3d.y) && this.hexa$rays.inOpenSky(entity.getBoundingBox().minY) && this.hexa$rays.contains(entity.getBoundingBox())) {
++            return 1.0F;
++        }
++        // Hexa end - fast blast rays
+         if (!this.level.paperConfig().environment.optimizeExplosions) {
+             return this.getSeenFraction(vec3d, entity, this.directMappedBlockCache, this.mutablePos); // Paper - collision optimisations
+         }
