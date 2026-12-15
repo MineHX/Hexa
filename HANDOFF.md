@@ -11,6 +11,15 @@
 AFK bots send a status packet once a second and keep their view fixed. The active split keeps
 the factions benchmark's 10% PvP share. Use AC power, simulation distance 6 and JFR.
 
+### TequilaSpigot head-to-head (2026-12-14)
+
+Run by hand on the owner's laptop, default configs, both 1.21.11 (Tequila `0a95d6a`, Hexa `f4ecfa6`). Results and setup: `docs/BENCHMARKS.md`.
+- AFK and redstone: Hexa well ahead. TNT (1,200): Tequila about 11% less CPU, 23% less per block broken.
+- **Open: 20 of 1,200 TNT never exploded on Hexa, in both runs** (`explodeSeen` 1180, `aliveBeforeCleanup` 20). Tequila: 1,200 of 1,200. Cause unknown. First things to try: `merge-tnt: false`, then `explosions.block-cache: false`.
+- Open: the redstone gap isn't split between Alternate Current (Hexa's default, Tequila ships `VANILLA`) and our own patches. One Tequila run on `ALTERNATE_CURRENT` would answer it.
+- Hexa's first TNT run cost 66% more CPU than its second (3,172 vs 1,906 ms); Tequila had no such warm-up cost.
+- Compare `mainThreadCpuMs / tickCount`, not VoxelBench's MSPT: its sample filter dropped 40% and 81% of samples in two otherwise equal runs.
+
 ### Host campaign p98 to p114 (2026-12-12)
 
 Same setup as p94 to p97 below. From p104 on, HostBench splits a run: 60 s without a profiler (`<label>`), then 60 s with

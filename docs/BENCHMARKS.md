@@ -4,7 +4,7 @@
 
 # Benchmarks
 
-Every optimization is its own patch, and every build was measured before the next.<br><sub>A build is called <code>pN</code> after its patch count. MSPT is milliseconds per tick: under 50 ms holds 20 TPS. <b>Every run held 20 TPS with no kicks.</b></sub>
+Every optimization is its own patch, and every build was measured before the next.<br><sub>A build is called <code>pN</code> after its patch count. MSPT is milliseconds per tick: under 50 ms holds 20 TPS. <b>Every run in Latest results held 20 TPS with no kicks.</b></sub>
 
 </div>
 
@@ -20,6 +20,51 @@ Host: a [GravelHost](https://gravelhost.com) **Premium** plan in Dallas with 10 
 | 2,000 players spread over 1,000×1,000 (p114) | **17.4** | p95 about 31; 0 wrong positions of 1,166,876 tracked pairs |
 | 1,000 players spread over 1,000×1,000 (p114) | **6.9** | p95 about 10; 0 wrong positions |
 | 1,000 players in one spot (p83) | **9.4** | opt-in parallel player ticks on 16 threads; 12.9 on one |
+
+## Head-to-head: TequilaSpigot
+
+Both servers on the same laptop, one after the other, **with the configs they ship with**. That's what you get if you download the jar and run it. Tequila is a $300 jar built for cannons, so we expected it to be hard to beat on TNT, and it was.
+
+| Test | TequilaSpigot | Hexa | Result |
+|---|---:|---:|---|
+| One player standing AFK, median tick | 3.6 ms | **1.3 ms** | **Hexa**, 64% lower |
+| One player standing AFK, 95th percentile | 4.6 ms | **1.8 ms** | **Hexa**, 61% lower |
+| Redstone, 1,600 pistons: CPU per tick | 48.2 ms | **14.8 ms** | **Hexa**, 69% lower |
+| Redstone, 1,600 pistons: longest gap between ticks | 313 ms | **56 ms** | **Hexa** |
+| 1,200 TNT: CPU per tick | **5.0 ms** | 5.6 ms | **Tequila**, 11% lower |
+| 1,200 TNT: CPU per 1,000 blocks broken | **81 ms** | 105 ms | **Tequila**, 23% lower |
+| Empty server, median tick | 0.3 ms | 0.2 to 0.3 ms | Tie |
+
+**Where Tequila wins:** TNT. It also set off all 1,200 TNT, while Hexa set off 1,180 and left the same number, 20, in both runs. We don't know why yet and are treating it as a possible bug.
+
+**Why redstone is so far apart:** we haven't split it up. Hexa ships with Paper's Alternate Current redstone turned on and Tequila ships with `VANILLA`, so some of the gap may be that one setting, which any Paper fork can change.
+
+<details>
+<summary>Every run, and how we tested</summary>
+
+<br>
+
+| VoxelBench run | Tequila 1 | Tequila 2 | Hexa 1 | Hexa 2 |
+|---|---:|---:|---:|---:|
+| **Redstone:** main-thread CPU per tick | 48.6 ms | 48.2 ms | 15.5 ms | 14.8 ms |
+| CPU per 8-tick cycle, median | 390.6 ms | 390.6 ms | 125.0 ms | 109.4 ms |
+| Gaps between ticks over 100 ms | 51 | 51 | 0 | 0 |
+| Average / lowest TPS | 19.2 / 5.3 | 17.0 / 4.9 | 19.0 / 15.8 | 19.8 / 19.5 |
+| Piston moves | 78,400 | 78,400 | 78,400 | 78,400 |
+| **TNT:** main-thread CPU, whole test | 1,563 ms | 1,703 ms | 3,172 ms | 1,906 ms |
+| Average / lowest TPS | 18.8 / 14.7 | 19.8 / 18.7 | 19.0 / 15.9 | 19.8 / 19.5 |
+| TNT exploded | 1,200 | 1,200 | 1,180 | 1,180 |
+| Blocks destroyed | 20,935 | 20,935 | 18,347 | 18,135 |
+
+- **Date and machine:** December 14, 2026. Ryzen AI 7 350 laptop, 32 GB of RAM, Windows 11, Java 25.
+- **Builds:** both Minecraft 1.21.11. Tequila `0a95d6a`, Hexa `f4ecfa6`. View and simulation distance 10 on both.
+- **Redstone and TNT:** VoxelBench 3.0.0, `/bench test redstone` and `/bench test explosion 1200`, twice per server. The first run is a warm-up, so the top table uses the second. VoxelBench's own TNT limit was raised from 200 to 1,200 on both.
+- **AFK:** one real player, `spark tps` about a minute after joining, 10-second window.
+- **Why CPU time and not MSPT:** VoxelBench throws out samples it thinks are noisy. It dropped 40% of them in Tequila's first redstone run and 81% in its second, which moved its average MSPT from 47.5 to 62.2 ms while the CPU time barely changed.
+- **Grain of salt:** this is a laptop with other programs open, two runs per test, and each server generated its own world. The TNT gap is small: Tequila's own two runs were 9% apart.
+- **Not tested:** real cannons, sand, or more than one player. Tequila has many cannon features this doesn't measure.
+
+</details>
 
 ## How we got here
 
@@ -73,11 +118,12 @@ xychart-beta
 > Bots are not real players, and most runs have no plugins listening to events. Real servers will see higher numbers.
 
 > [!IMPORTANT]
-> **The bots ran on the same server as Hexa for every result here.** Our bench plugin starts them on the machine itself and pins them to the last third of its cores. They share the CPU's cache and memory with the server and can slow it a little, but they also skip a real network, so treat these numbers as a close guide, not an exact match for your setup.
+> **The bots ran on the same server as Hexa for every result here except the TequilaSpigot head-to-head**, which used one real player. Our bench plugin starts them on the machine itself and pins them to the last third of its cores. They share the CPU's cache and memory with the server and can slow it a little, but they also skip a real network, so treat these numbers as a close guide, not an exact match for your setup.
 >
 > **We're building a standalone bot client** that runs on its own machine, isn't started by a plugin, and connects over a real network, so future results measure the server alone.
 
 
+- These apply to our bot tests. The TequilaSpigot head-to-head lists its own setup.
 - Players are lightweight bots on the same machine, at simulation distance 6. Runs last 60 to 120 seconds, with a Java Flight Recorder profile of every run.
 - After each run the bots check that everyone sees everyone else in the right place ("wrong positions").
 - Mob AI is frozen (`ai-mode: frozen`) and the lag shield is off, so the tests measure players, not mobs. The exact `hexa.yml` ships in the bench kit. Parallel player ticks are opt-in and marked where used.

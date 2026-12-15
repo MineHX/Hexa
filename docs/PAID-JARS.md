@@ -24,7 +24,7 @@ Every paid jar we could find for Minecraft 1.21.x to 26.x, Folia forks included,
 | EfficiencySpigot | $48.50 (sale, from $97) | 1.21.11, 26.3 | Paper | ❔ |
 | NusaSpigot | $21.99 (sale, from $39.99) | 1.21.11, 26.1.2, 26.2 | Paper | ❔ |
 | Cosmos | $47.97 | 1.21 to 26.x | Leaf | ❔ |
-| TequilaSpigot | $300 | 1.20, 1.21.11, 26.2, 26.3 | Spigot | 24-hour trial |
+| TequilaSpigot | $300 | 1.20, 1.21.11, 26.2, 26.3 | Paper, with some Pufferfish features | 24-hour trial |
 
 ## Feature by feature
 
@@ -37,20 +37,20 @@ Every paid jar we could find for Minecraft 1.21.x to 26.x, Folia forks included,
 |:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | Async pathfinding | ✅ | ❔ | ✅ | 🟡 | ❔ | ❔ | 🟡 | ❔ |
 | Async entity tracker | ✅ | ❔ | ✅ | ❔ | ❔ | ❔ | ❔ | ✅ |
-| Multithreading | ✅ | ❔ | ❔ | ✅ | ❔ | ❔ | ❔ | ❔ |
+| Multithreading | ✅ | ❔ | ❔ | ✅ | ❔ | ❔ | ❔ | 🟡 |
 | Entity culling | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ≈ |
 | Anti-xray | 🟡 | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ |
 | Packet batching | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ≈ |
 | Spread heavy work | ✅ | ❔ | ❔ | ✅ | ❔ | ❔ | ❔ | ≈ |
-| Combat | ✅ | ✅ | ❔ | ❔ | ❔ | ❔ | ✅ | ≈ |
+| Combat | ✅ | ✅ | ❔ | ❔ | ❔ | ❔ | ✅ | ✅ |
 | TNT / explosions | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ |
-| Redstone | ➖ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ |
-| Falling blocks | ➖ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ |
+| Redstone | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ |
+| Falling blocks | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ |
 | Hoppers & block entities | ✅ | ❔ | ❔ | ✅ | ❔ | ❔ | ❔ | ≈ |
 | Toggle every change | ✅ | ❔ | ❔ | ✅ | ❔ | ✅ | ❔ | ✅ |
 | Self-updating | ✅ | ❔ | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ |
 | Open source | ✅ | ❌ | ❌ | ❔ | ❔ | ❔ | ❔ | ❔ |
-| Published benchmarks | ✅ | ➖ | ➖ | 🟡 | ➖ | 🟡 | ➖ | ≈ |
+| Published benchmarks | ✅ | ➖ | ➖ | 🟡 | ➖ | 🟡 | ➖ | 🟡 |
 
 <sub>✅ they state it &nbsp;·&nbsp; 🟡 inherited, opt-in or a claim without a test setup &nbsp;·&nbsp; ≈ assumed from Kore's other jars &nbsp;·&nbsp; ➖ not there &nbsp;·&nbsp; ❔ they don't say</sub>
 
@@ -75,9 +75,9 @@ Click a jar to see exactly what each cell above stands for, in their words.
 - **Toggle every change:** Every change, in `hexa.yml`
 - **Plugin compatibility:** Full Paper / Purpur API
 - **Combat:** Hit and damage packets skip batching and go out at once; cheaper swing checks
-- **TNT / explosions:** Half done. TNT merging came from an upstream patch and we've tweaked it, and a chunk with 512+ block changes in one tick gets one resend instead of hundreds of block packets. Nowhere near a fully optimized cannon setup yet
-- **Redstone:** Not touched yet. Paper's Alternate Current option is there, but every Paper fork has that
-- **Falling blocks:** Nothing extra yet
+- **TNT / explosions:** Half done. TNT merging came from an upstream patch and we've tweaked it, and a chunk with 512+ block changes in one tick gets one resend instead of hundreds of block packets. Explosions also use a faster block cache (about 4% lower tick time in our test). Nowhere near a fully optimized cannon setup yet
+- **Redstone:** Paper's Alternate Current is on by default (every Paper fork has the option). We also made its wire lookups cheaper, which showed no measurable gain in our one test
+- **Falling blocks:** Skips block checks in empty air (no measurable gain in our test yet). Optional `cannons.load-chunks` keeps chunks loaded around TNT and falling blocks, off by default
 - **Hoppers & block entities:** Furnaces, smokers, blast furnaces, brewing stands and campfires skip their ticks while not in use; compact ticker lists
 - **Fixes and extras:** Lag Shield (lowers view and simulation distance during a lag spike, then restores it); SOTW grace period with a bossbar; hub mode; virtual block and entity API; mob AI modes; global spawner values; footstep, leaf decay and advancement toggles; startup config optimizer
 - **Higher-tier extras:** None. There's only one tier and it's free
@@ -176,26 +176,40 @@ Click a jar to see exactly what each cell above stands for, in their words.
 <summary><b>TequilaSpigot</b></summary>
 
 - **License:** Paid license; 24-hour trial
-- **Async entity tracker:** Async entity tracking
+- **Async entity tracker:** Async entity tracking, "near complete" by their changelog
+- **Multithreading:** Async mob spawning, from Pufferfish
 - **Entity culling:** ≈ Built-in invisible regions
 - **Packet batching:** ≈ Network manager tuned for bursts of cannon packets
 - **Spread heavy work:** ≈ Async player file saving
-- **TPS / MSPT tools:** `/tps`
-- **Toggle every change:** Yes. The listing doesn't say, but we know the owner, golfing, and everything they make is configurable
-- **Plugin compatibility:** Spigot API
-- **Combat:** ≈ Configurable knockback and armor damage
-- **TNT / explosions:** Optimized TNT (WineSpigot techniques), optimized obsidian destroyer, 1.8 or 1.20 cannons
+- **TPS / MSPT tools:** `/tps`, spark
+- **Toggle every change:** Yes, in `tequila.yml`. Combat and some other options can be set per world
+- **Plugin compatibility:** Paper API, plus an API for changing cannon settings in an area
+- **Combat:** Per-world knockback tuning (ground, air, sprint, backstab), 1.8 knockback, armor, sharpness and regen options, sword blocking, bow boosting
+- **TNT / explosions:** TNT merging, fewer and faster explosion rays, optional fixed blast size, movement shortcuts for cannon TNT and sand, cannons that keep chunks loaded, a per-block obsidian destroyer, and cannon behavior you can pick from 1.8 up to 1.21.10
 - **Redstone:** Yes, it comes with their cannon work; ≈ cached redstone power checks (about 60% fewer dispenser lookups)
-- **Falling blocks:** Optimized sand (WineSpigot techniques)
-- **Hoppers & block entities:** ≈ Optimized entities and spawners
+- **Falling blocks:** Optimized sand movement, optional instant fall, and a limit that removes falling-sand lag machines
+- **Hoppers & block entities:** ≈ Optimized entities and spawners; global spawner settings
 - **Fixes and extras:** Basic exploit fixes; Log4j patch; WorldEdit/FAWE command crash fixes; freecam fix; ≈ invisible regions, optimized protection blocks, cane script alerts, `caneRandomTickSpeed` gamerule, Forge mod check command, vanilla behavior options
-- **Published benchmarks:** ≈ Sister jar WineSpigot (1.12.1) vs. its previous build: cannons −71.7% tick time (15,138 to 4,278 ms across 8 cannons), players −30%, entities −10%
+- **Other additions:** Only tick held items (from UniverseSpigot, with permission), custom stack sizes and mob health, ender pearl limits, recent trident and bundle dupe fixes
+- **Published benchmarks:** −25% average tick time for cannons vs. its own previous version, across eight cannons (redstone, pistons, dispensers, TNT, sand and chunk loading together). No hardware given. [We also tested it against Hexa](BENCHMARKS.md#head-to-head-tequilaspigot). Sister jar WineSpigot (1.12.1) vs. its previous build: cannons −71.7% tick time (15,138 to 4,278 ms across 8 cannons), players −30%, entities −10%
 
 </details>
 
-Our numbers come with their test setup (a GravelHost Premium plan in Dallas, Ryzen 9 5950X, 10 GB of RAM, bot players) and the full history is in [Benchmarks](BENCHMARKS.md). The paid jars' numbers are their own claims, quoted as published; they don't say what hardware they used.
+Our numbers come with their test setup (a GravelHost Premium plan in Dallas, Ryzen 9 5950X, 10 GB of RAM, bot players) and the full history is in [Benchmarks](BENCHMARKS.md). The paid jars' numbers are their own claims, quoted as published; they don't say what hardware they used. The one exception is TequilaSpigot below, which we ran ourselves.
 
-## The closest head-to-head: NusaSpigot
+## The one we ran ourselves: TequilaSpigot
+
+Same laptop, same Minecraft version, default configs on both.
+
+| Test | Hexa | TequilaSpigot | Result |
+|---|---:|---:|---|
+| One player AFK, median tick | **1.3 ms** | 3.6 ms | Hexa, 64% lower |
+| Redstone, 1,600 pistons, CPU per tick | **14.8 ms** | 48.2 ms | Hexa, 69% lower |
+| 1,200 TNT, CPU per tick | 5.6 ms | **5.0 ms** | Tequila, 11% lower |
+
+Tequila also set off all 1,200 TNT, while Hexa left 20 unexploded. For cannons, it's still the one to beat. Every run, the setup and the caveats are in [Benchmarks](BENCHMARKS.md#head-to-head-tequilaspigot).
+
+## The closest crowd comparison: NusaSpigot
 
 NusaSpigot is the only paid jar that publishes crowd tests like ours, so here they are together. Lower is better; 50 ms is the limit for 20 TPS.
 
