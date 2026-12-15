@@ -115,6 +115,8 @@ public final class CannonBench extends JavaPlugin implements Listener {
             this.world = new WorldCreator(worldName).generator(new ChunkGenerator() {}).generateStructures(false).createWorld();
             this.world.setAutoSave(false);
         }
+        this.liftTntLimit();
+        this.spawned.clear();
         if (args.length > 4) this.redstone(args[4]);
         final String[] head = lines.getFirst().split(" ");
         final int sx = Integer.parseInt(head[0]), sy = Integer.parseInt(head[1]), sz = Integer.parseInt(head[2]), palette = Integer.parseInt(head[3]);
@@ -173,6 +175,7 @@ public final class CannonBench extends JavaPlugin implements Listener {
                 }
                 seen[0] = Math.max(seen[0], alive);
                 if (alive > 0 && tick[0] % 4 == 0) this.getLogger().info(String.format(Locale.ROOT, "t%d tnt=%d sand=%d fastest=%.1f farthest=(%.0f %.0f %.0f) exploded=%d", tick[0], alive, falling, speed, farX, farY, farZ, this.explosions));
+                if (tick[0] % 50 == 0) this.oldest();
                 if (++tick[0] < ticks) return;
                 task.cancel();
                 final long lost = placed.stream().filter(b -> b.getType() != Material.OBSIDIAN && b.getType() != Material.DISPENSER).count();
@@ -190,7 +193,36 @@ public final class CannonBench extends JavaPlugin implements Listener {
     @EventHandler
     public void onTntSpawn(final org.bukkit.event.entity.EntitySpawnEvent event) {
         if (event.getEntity() instanceof TNTPrimed tnt && tnt.getWorld().getName().startsWith("cannon_")) {
+            this.spawned.put(tnt.getUniqueId(), Bukkit.getCurrentTick());
             tnt.setVelocity(new org.bukkit.util.Vector(0, tnt.getVelocity().getY(), 0));
+        }
+    }
+
+    /** Logs TNT that outlived its 80 tick fuse: it can only exist if something stopped it from ticking. */
+    private void oldest() {
+        int stuck = 0;
+        for (final TNTPrimed tnt : this.world.getEntitiesByClass(TNTPrimed.class)) {
+            if (Bukkit.getCurrentTick() - this.spawned.getOrDefault(tnt.getUniqueId(), Bukkit.getCurrentTick()) <= 85) continue;
+            if (++stuck > 3) continue;
+            final Location at = tnt.getLocation();
+            this.getLogger().info(String.format(Locale.ROOT, "stuck tnt: fuse %d, lived %d, at (%.2f %.2f %.2f), ticking %b", tnt.getFuseTicks(), tnt.getTicksLived(), at.getX(), at.getY() - BASE_Y, at.getZ(), tnt.isTicking()));
+        }
+        if (stuck > 0) this.getLogger().info("stuck tnt in total: " + stuck);
+    }
+
+    private final java.util.Map<java.util.UUID, Integer> spawned = new java.util.HashMap<>();
+
+    /** Spigot only ticks 100 TNT per world and tick by default, which stalls any large cannon. Lifts that for this world, without touching spigot.yml. */
+    private void liftTntLimit() {
+        try {
+            final Object level = this.world.getClass().getMethod("getHandle").invoke(this.world);
+            final Object config = level.getClass().getField("spigotConfig").get(level);
+            final java.lang.reflect.Field field = config.getClass().getField("maxTntTicksPerTick");
+            final Object before = field.get(config);
+            field.setInt(config, 0);
+            this.say("TNT ticked per tick: was limited to " + before + ", now unlimited");
+        } catch (final ReflectiveOperationException ex) {
+            this.say("could not lift the TNT limit: " + ex);
         }
     }
 
