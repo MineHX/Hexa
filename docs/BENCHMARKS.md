@@ -23,7 +23,7 @@ Host: a [GravelHost](https://gravelhost.com) **Premium** plan in Dallas with 10 
 
 ## Head-to-head: TequilaSpigot
 
-Both servers on the same laptop, one after the other, **with the configs they ship with**. That's what you get if you download the jar and run it. Tequila is a $300 jar built for cannons, so we expected it to be hard to beat on TNT, and it was.
+Both servers on the same laptop, one after the other, **with the configs they ship with**. That's what you get if you download the jar and run it. Tequila is a $300 jar built for cannons, so we expected it to be hard to beat on TNT. It won that test at first. We then worked on our explosions, ran it again, and now Hexa is ahead.
 
 | Test | TequilaSpigot | Hexa | Result |
 |---|---:|---:|---|
@@ -32,13 +32,35 @@ Both servers on the same laptop, one after the other, **with the configs they sh
 | Redstone, 1,600 pistons: CPU per tick | 48.2 ms | **14.8 ms** | **Hexa**, 69% lower |
 | Redstone, 1,600 pistons: longest gap between ticks | 313 ms | **56 ms** | **Hexa** |
 | Redstone again, with Tequila switched to Alternate Current: CPU per tick | 17.9 ms | **14.8 ms** | **Hexa**, 17% lower |
-| 1,200 TNT: CPU per tick | **5.0 ms** | 5.6 ms | **Tequila**, 11% lower |
-| 1,200 TNT: CPU per 1,000 blocks broken | **81 ms** | 105 ms | **Tequila**, 23% lower |
+| 1,200 TNT: CPU per tick | 5.0 ms | **3.0 ms** | **Hexa**, 40% lower |
+| 1,200 TNT: CPU per 1,000 blocks broken | 81 ms | **51 ms** | **Hexa**, 37% lower |
+| 1,200 TNT, first run after a restart: CPU per tick | **4.6 ms** | 5.4 ms | **Tequila**, 15% lower |
+| 1,200 TNT: how many exploded | **1,200** | 1,181 | **Tequila** |
 | Empty server, median tick | 0.3 ms | 0.2 to 0.3 ms | Tie |
 
-**Where Tequila wins:** TNT. It also set off all 1,200 TNT, while Hexa set off 1,180 in both runs.
+**Where Tequila wins:** the first TNT run after a restart, before Java has warmed up. It also set off all 1,200 TNT every time, while Hexa left 19 to 25.
 
-**Where the other 20 TNT went:** other blasts threw them out of the small area VoxelBench keeps loaded, and they froze there before their fuses ran out. Tequila keeps chunks loaded around cannon TNT by default. Hexa has the same kind of option, `cannons.load-chunks`, but it's off by default because it changes vanilla behavior. We checked on our Dallas test server, three runs each: with it on, all 1,200 exploded every time; with it off, 20 to 28 were left. It cost about 0.2 ms of CPU per tick.
+### TNT: before and after
+
+Same laptop, same test, the same evening. "Before" is the Hexa build that lost to Tequila; "now" has three new patches.
+
+| 1,200 TNT on Hexa | Before | Now | Change |
+|---|---:|---:|---|
+| CPU per tick, warm run | 5.6 ms | **3.0 ms** | 47% lower |
+| CPU per 1,000 blocks broken, warm run | 105 ms | **51 ms** | 52% lower |
+| CPU per tick, first run after a restart | 9.3 ms | **5.4 ms** | 42% lower |
+| Against Tequila, warm run, CPU per tick | 12% more | **40% less** | |
+
+We also compared the first two patches on and off in the same build on our Dallas test server, five runs each, alternating: **2.75 ms down to 1.85 ms of CPU per tick, 33% lower**. All five runs with them on beat all five with them off. That's the more careful number.
+
+**What changed:**
+- **Faster blasts** (`performance.explosions.fast-rays`): each blast reads the blocks around it once into a flat list, stops following a ray once only open sky is left ahead, and skips the rays when the blast can't get out of the water it's in.
+- **Cheaper movement** (`performance.entities.skip-plain-contacts`): TNT, sand and dropped items skip the block contact check when every block around them does nothing on contact.
+- **Correct damage from stacked TNT:** Paper's `optimize-explosions`, which Hexa turns on, remembers for the rest of the tick how exposed each entity is. If the first TNT in a stack broke a wall, the next ones still acted as if it was there. Hexa now forgets those answers when a block changes. This is a bug fix, not a speedup.
+
+**Same explosions, just cheaper.** We ran the old and new code side by side with the same random numbers: 1,800 blasts and 27,647 blocks, in open ground, water, slabs, obsidian and around mobs, with no differences. With the stacked TNT fix, all 12,680 checks of how exposed an entity was matched vanilla.
+
+**Where the missing TNT went:** other blasts threw them out of the small area VoxelBench keeps loaded, and they froze there before their fuses ran out. Tequila keeps chunks loaded around cannon TNT by default. Hexa has the same kind of option, `cannons.load-chunks`, but it's off by default because it changes vanilla behavior. We checked on our Dallas test server, three runs each: with it on, all 1,200 exploded every time; with it off, 20 to 28 were left. It cost about 0.2 ms of CPU per tick.
 
 **Why redstone is so far apart:** mostly one setting. Hexa ships with Paper's Alternate Current redstone turned on and Tequila ships with `VANILLA`. Switching it on in Tequila closed about 90% of the gap: 48.2 ms down to 17.9, against Hexa's 14.8. If you run Tequila, or any Paper fork, set `redstone-implementation: ALTERNATE_CURRENT` in `config/paper-world-defaults.yml`.
 
@@ -54,18 +76,23 @@ Both servers on the same laptop, one after the other, **with the configs they sh
 | Gaps between ticks over 100 ms | 51 | 51 | 0 | 0 |
 | Average / lowest TPS | 19.2 / 5.3 | 17.0 / 4.9 | 19.0 / 15.8 | 19.8 / 19.5 |
 | Piston moves | 78,400 | 78,400 | 78,400 | 78,400 |
-| **TNT:** main-thread CPU, whole test | 1,563 ms | 1,703 ms | 3,172 ms | 1,906 ms |
-| Average / lowest TPS | 18.8 / 14.7 | 19.8 / 18.7 | 19.0 / 15.9 | 19.8 / 19.5 |
-| TNT exploded | 1,200 | 1,200 | 1,180 | 1,180 |
-| Blocks destroyed | 20,935 | 20,935 | 18,347 | 18,135 |
+
+| 1,200 TNT run | Tequila 1 | Tequila 2 | Hexa before 1 | Hexa before 2 | Hexa now 1 | Hexa now 2 |
+|---|---:|---:|---:|---:|---:|---:|
+| Main-thread CPU, whole test | 1,563 ms | 1,703 ms | 3,172 ms | 1,906 ms | 1,844 ms | 1,016 ms |
+| CPU per tick | 4.6 ms | 5.0 ms | 9.3 ms | 5.6 ms | 5.4 ms | 3.0 ms |
+| CPU per 1,000 blocks broken | 74.6 ms | 81.4 ms | 172.9 ms | 105.1 ms | 97.4 ms | 50.9 ms |
+| Average / lowest TPS | 18.8 / 14.7 | 19.8 / 18.7 | 19.0 / 15.9 | 19.8 / 19.5 | 19.7 / 10.7 | 19.8 / 19.5 |
+| TNT exploded | 1,200 | 1,200 | 1,180 | 1,180 | 1,175 | 1,181 |
+| Blocks destroyed | 20,935 | 20,935 | 18,347 | 18,135 | 18,925 | 19,944 |
 
 - **Redstone with Alternate Current on Tequila:** two runs, 17.7 and 17.9 ms of CPU per tick, 140.6 ms per 8-tick cycle in both, longest gap 67 and 68 ms, no gaps over 100 ms. Everything else stayed at its default.
 - **Date and machine:** December 14, 2026. Ryzen AI 7 350 laptop, 32 GB of RAM, Windows 11, Java 25.
-- **Builds:** both Minecraft 1.21.11. Tequila `0a95d6a` (its September 9, 2026 release, the latest version we have), Hexa `f4ecfa6`. View and simulation distance 10 on both.
+- **Builds:** both Minecraft 1.21.11. Tequila `0a95d6a` (its September 9, 2026 release, the latest version we have), Hexa `f4ecfa6` for everything except the new TNT runs, which are the next build with patches 0141 to 0143. View and simulation distance 10 on both.
 - **Redstone and TNT:** VoxelBench 3.0.0, `/bench test redstone` and `/bench test explosion 1200`, twice per server. The first run is a warm-up, so the top table uses the second. VoxelBench's own TNT limit was raised from 200 to 1,200 on both.
 - **AFK:** one real player, `spark tps` about a minute after joining, 10-second window.
 - **Why CPU time and not MSPT:** VoxelBench throws out samples it thinks are noisy. It dropped 40% of them in Tequila's first redstone run and 81% in its second, which moved its average MSPT from 47.5 to 62.2 ms while the CPU time barely changed.
-- **Grain of salt:** this is a laptop with other programs open, two runs per test, and each server generated its own world. The TNT gap is small: Tequila's own two runs were 9% apart.
+- **Grain of salt:** this is a laptop with other programs open, two runs per test, and each server generated its own world. Tequila's own two TNT runs were 9% apart, and its faster one was the first. Against that one, Hexa's warm run is 35% lower instead of 40%. The new Hexa TNT runs were done about an hour after Tequila's.
 - **Not tested:** real cannons, sand, or more than one player. Tequila has many cannon features this doesn't measure.
 
 </details>

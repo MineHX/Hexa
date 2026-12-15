@@ -14,10 +14,22 @@ the factions benchmark's 10% PvP share. Use AC power, simulation distance 6 and 
 ### TequilaSpigot head-to-head (2026-12-14)
 
 Run by hand on the owner's laptop, default configs, both 1.21.11 (Tequila `0a95d6a`, its 2026-09-09 release, the latest we have; Hexa `f4ecfa6`). Results and setup: `docs/BENCHMARKS.md`.
-- AFK and redstone: Hexa well ahead. TNT (1,200): Tequila about 11% less CPU, 23% less per block broken.
+- AFK and redstone: Hexa well ahead. TNT (1,200), `f4ecfa6`: Tequila about 11% less CPU, 23% less per block broken.
+- **TNT after 0141 to 0143 (warm run, CPU per tick): 5.61 to 2.99 ms, 40% under Tequila's 5.01.** Per 1,000 blocks 105.1 to 50.9 (Tequila 81.4). First run 9.33 to 5.42; Tequila's 4.60 still wins that one.
+
+| Patch | What | Toggle |
+|---|---|---|
+| 0141 Fast blast rays | `com.minehx.hexa.BlastRays`: blocks around a blast in flat reused arrays, rays end at open sky (heightmap), no rays when the blast can't leave its own block, exposure reads the same arrays | `performance.explosions.fast-rays` |
+| 0142 Skip plain block contacts | TNT, falling blocks and items skip the contact walk when nothing around them reacts | `performance.entities.skip-plain-contacts` |
+| 0143 Fresh blast exposure after block changes | bug fix: clears Paper's `optimize-explosions` cache when a block changes | none (part of `optimize-explosions`) |
+
+- dallas-node A/B of 0141 + 0142, 5 runs each alternating: 2.75 to 1.85 ms CPU per tick (-33%), 50.3 to 31.7 per 1,000 blocks. Profile, 3 warm runs: ray tracing 69 to 36 samples, `PrimedTnt.tick` 142 to 92. What's left in explosions: rays 36, `interactWithBlocks` 22, exposure 5.
+- Checked with throwaway builds running old and new code per blast on the same seed: 1,800 blasts, 27,647 blocks, 0 different. Exposure with 0143: 12,680 checks, 0 different from vanilla. Before 0143, stacked TNT behind a wall that breaks gave 12 wrong answers in 8 tries with `optimize-explosions` on, 0 with it off.
+- dallas-node's `hexa.yml` had `share-palette-factory`, `skip-noop-neighbour-updates` and `skip-unheard-physics-events` left off by older A/Bs. Back on since this test; check that file before trusting a result from there.
+- RedstoneProfiler (github.com/Golfing7/RedstoneProfiler, wire only, by Tequila's author): needs WorldEdit. One round on Hexa, dallas-node, FLOOD_15 on/off: Vanilla 4.81/14.26 ms, Eigencraft 1.13/2.74, Alternate Current 0.42/0.36. Don't run `FLOOD_3D`: it tests the Vanilla engine first and trips the watchdog.
 - **Solved: 20 of 1,200 TNT never exploded on Hexa** (Tequila: 0). Not a bug: blasts throw them out of VoxelBench's 5x5 ticking chunks and they freeze with 1 to 22 fuse ticks left. Tequila ships `cannon-entities.load-chunks: true`; our `cannons.load-chunks` is off by default. Tested on dallas-node, 3 runs each: on = 0 left every time, off = 28, 28, 20 left, and it still happens with `merge-tnt: false`. Older builds without the explosion cache did it too (8 to 31 left). Cost of the option: about 0.2 ms CPU per tick (2.8 to 3.0).
 - Redstone gap split: Tequila on `ALTERNATE_CURRENT` drops from 48.2 to 17.9 ms CPU per tick (17.7 in run 1) against Hexa's 14.8 (15.5 in run 1). About 90% of the gap was that setting; Hexa's remaining lead is 17%, cause not profiled.
-- Hexa's first TNT run cost 66% more CPU than its second (3,172 vs 1,906 ms); Tequila had no such warm-up cost.
+- Hexa's first TNT run cost 66% more CPU than its second (3,172 vs 1,906 ms), and still 82% more after 0141 to 0143 (1,844 vs 1,016), so warm-up is the next target; Tequila had no such warm-up cost.
 - Compare `mainThreadCpuMs / tickCount`, not VoxelBench's MSPT: its sample filter dropped 40% and 81% of samples in two otherwise equal runs.
 
 ### Host campaign p98 to p114 (2026-12-12)

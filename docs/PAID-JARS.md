@@ -43,7 +43,7 @@ Every paid jar we could find for Minecraft 1.21.x to 26.x, Folia forks included,
 | Packet batching | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ≈ |
 | Spread heavy work | ✅ | ❔ | ❔ | ✅ | ❔ | ❔ | ❔ | ≈ |
 | Combat | ✅ | ✅ | ❔ | ❔ | ❔ | ❔ | ✅ | ✅ |
-| TNT / explosions | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ |
+| TNT / explosions | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ |
 | Redstone | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ |
 | Falling blocks | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ |
 | Hoppers & block entities | ✅ | ❔ | ❔ | ✅ | ❔ | ❔ | ❔ | ≈ |
@@ -75,7 +75,7 @@ Click a jar to see exactly what each cell above stands for, in their words.
 - **Toggle every change:** Every change, in `hexa.yml`
 - **Plugin compatibility:** Full Paper / Purpur API
 - **Combat:** Hit and damage packets skip batching and go out at once; cheaper swing checks
-- **TNT / explosions:** Half done. TNT merging came from an upstream patch and we've tweaked it, and a chunk with 512+ block changes in one tick gets one resend instead of hundreds of block packets. Explosions also use a faster block cache (about 4% lower tick time in our test). Nowhere near a fully optimized cannon setup yet
+- **TNT / explosions:** Blasts use [40% less CPU than TequilaSpigot](#hexa-vs-tequilaspigot) in a 1,200 TNT test, 47% less than Hexa before we worked on it, and break exactly the same blocks as before. Identical TNT merges (from an upstream patch we've tweaked), and a chunk with 512+ block changes in one tick gets one resend instead of hundreds of block packets. This is about speed: there are no cannon modes or obsidian durability, and we haven't tested real cannons
 - **Redstone:** Optimized out of the box: 69% less CPU than TequilaSpigot in a 1,600-piston test on default configs, and [17% less with the same redstone engine on both](#hexa-vs-tequilaspigot). Most of that is Paper's Alternate Current, which we turn on by default and every Paper fork has. Block updates that would do nothing are also skipped. We also made wire lookups cheaper, which showed no measurable gain on its own
 - **Falling blocks:** Skips block checks in empty air (no measurable gain in our test yet). Optional `cannons.load-chunks` keeps chunks loaded around TNT and falling blocks, off by default
 - **Hoppers & block entities:** Furnaces, smokers, blast furnaces, brewing stands and campfires skip their ticks while not in use; compact ticker lists
@@ -199,7 +199,7 @@ Our numbers come with their test setup (a GravelHost Premium plan in Dallas, Ryz
 
 ## Hexa vs. TequilaSpigot
 
-TequilaSpigot is the only paid jar here that we've run ourselves (its September 9, 2026 release, the latest version we have). **The short version: on default settings, Hexa used far less CPU with a player online and in the redstone test, though one setting brings Tequila's redstone close. Tequila won TNT, and it's still the better jar for cannons.**
+TequilaSpigot is the only paid jar here that we've run ourselves (its September 9, 2026 release, the latest version we have). **The short version: on default settings, Hexa used far less CPU with a player online and in the redstone test, though one setting brings Tequila's redstone close. Tequila won TNT at first; after three new patches Hexa uses 40% less CPU there too. Tequila is still the better jar for cannons.**
 
 ### What we measured
 
@@ -212,15 +212,37 @@ Same laptop, Minecraft 1.21.11 and the default configs on both, because that's w
 | Redstone, 1,600 pistons: CPU per tick | **14.8 ms** | 48.2 ms | **Hexa**, 69% lower |
 | Redstone: longest gap between ticks | **56 ms** | 313 ms | **Hexa** |
 | Redstone, Tequila switched to Alternate Current: CPU per tick | **14.8 ms** | 17.9 ms | **Hexa**, 17% lower |
-| 1,200 TNT: CPU per tick | 5.6 ms | **5.0 ms** | **Tequila**, 11% lower |
-| 1,200 TNT: CPU per 1,000 blocks broken | 105 ms | **81 ms** | **Tequila**, 23% lower |
-| 1,200 TNT: how many exploded | 1,180 | **1,200** | **Tequila** |
+| 1,200 TNT: CPU per tick | **3.0 ms** (was 5.6) | 5.0 ms | **Hexa**, 40% lower |
+| 1,200 TNT: CPU per 1,000 blocks broken | **51 ms** (was 105) | 81 ms | **Hexa**, 37% lower |
+| 1,200 TNT, first run after a restart: CPU per tick | 5.4 ms (was 9.3) | **4.6 ms** | **Tequila**, 15% lower |
+| 1,200 TNT: how many exploded | 1,181 | **1,200** | **Tequila** |
 | Empty server, median tick | 0.2 to 0.3 ms | 0.3 ms | Tie |
+
+### EZ. Sit. (it's 2026 and we just got off the cannon)
+
+<p align="center"><img src="../assets/anime-searching.gif" alt="An anime girl making binoculars with her hands, searching for TequilaSpigot's TNT lead" width="150"></p>
+
+<p align="center"><i>us looking for Tequila's TNT lead</i></p>
+
+> **WE FUCKING BEAT THEM LMFAOOOO**
+>
+> $300 cannon jar btw. THREE HUNDRED DOLLARS. Lost a TNT test to a FREE jar. Imagine.
+>
+> 40% less CPU. ez. sit. ur walls are dirt and ur jar is mid. `/f disband`
+>
+> "b-but the first run after a restart" ok and?? the raid doesn't end on the first shot kid
+>
+> "you left 19 TNT unexploded" those were warning shots
+>
+> gg no re. f top 1. don't @ us, we're already in ur base
+
+*We're kidding. It was three patches and one good evening, and Tequila is a seriously good jar that still knows more about cannons than we do. Now back to being fair:*
 
 ### What these results don't prove
 
-- **We lost TNT, and not only on speed.** Hexa left 20 of the 1,200 TNT unexploded in both runs. Blasts threw them out of the loaded area, where they froze. Tequila keeps chunks loaded around cannon TNT by default, and Hexa doesn't. Turn on `cannons.load-chunks` in `hexa.yml` and all 1,200 explode, which we confirmed in three runs on our test server. Factions servers should turn it on.
-- **Hexa was slow the first time.** Its first TNT run used twice the CPU of Tequila's first run (3,172 vs. 1,563 ms). The table uses each server's second run.
+- **We lost TNT the first time, so we fixed it and tested again.** Tequila didn't get a second round, and the new runs were about an hour later. [Before and after](BENCHMARKS.md#tnt-before-and-after) has both sets of numbers.
+- **Not all of our TNT goes off.** Hexa left 19 to 25 of the 1,200 TNT unexploded. Blasts threw them out of the loaded area, where they froze. Tequila keeps chunks loaded around cannon TNT by default, and Hexa doesn't. Turn on `cannons.load-chunks` in `hexa.yml` and all 1,200 explode, which we confirmed in three runs on our test server. Factions servers should turn it on.
+- **Hexa is still slower on the first run.** Right after a restart its TNT test used 18% more CPU than Tequila's (1,844 vs. 1,563 ms). It used to be twice as much. The other TNT rows use each server's second run.
 - **Most of the redstone win is one setting.** Hexa turns on Paper's Alternate Current by default and Tequila ships with `VANILLA`. Switching it on in Tequila closed about 90% of the gap. Hexa was still 17% lower, but if you own Tequila, change that one line and redstone stops being a reason to switch.
 - **At one player, you wouldn't feel the difference.** 1.3 ms and 3.6 ms are both far below the 50 ms limit. We haven't compared them with a full server.
 - **No real cannons were fired.** The test sets off plain TNT. Sand, cannon timing, and shots that cross chunks are what Tequila is built for, and we didn't measure them.
@@ -235,7 +257,7 @@ Same laptop, Minecraft 1.21.11 and the default configs on both, because that's w
 | **Minecraft** | 1.21.11 only | 1.20, 1.21.11, 26.2, 26.3 |
 | **Based on** | Purpur | Paper, with some Pufferfish features |
 | **Cannon behavior** | Vanilla 1.21.11 | Pick from 1.8 up to 1.21.10 |
-| **TNT** | Merges identical TNT, block cache, Paper's faster explosions | Merges TNT, fewer and faster rays, optional fixed blast size, movement shortcuts for TNT and sand |
+| **TNT** | Merges identical TNT, faster rays with the same result as vanilla, cheaper movement for TNT and sand | Merges TNT, fewer and faster rays, optional fixed blast size, movement shortcuts for TNT and sand |
 | **Cannons without players nearby** | Optional, off by default | On by default |
 | **Obsidian durability** | Needs a plugin | Built in, set per block |
 | **Combat** | Modern 1.21, with hits sent right away | 1.8 or modern, with knockback tuned per world |
