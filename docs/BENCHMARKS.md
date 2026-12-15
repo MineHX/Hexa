@@ -101,10 +101,13 @@ We also compared the first two patches on and off in the same build on our Dalla
 
 We wanted to know what it takes to make Hexa choke, so we built a faction base and shot it to pieces. Ten cannons stand 120 blocks from twelve walls. Each has 30 barrels from build height down and fires every 1.5 seconds. One volley from all ten is 9,000 TNT at the walls, plus 16,200 TNT of charge to launch it.
 
+**That's about 14,000 TNT per second**, and about 5,000 of those are shots flying at the walls. The cannons are timed for 16,800 per second at a full 20 TPS; the lag slowed them down a little.
+
 **Hexa held 17 TPS, and all 604,800 TNT exploded.** This is Hexa only: we haven't run it on TequilaSpigot or any other jar.
 
 | 24 volleys on a Ryzen 9 5950X | 1 cannon (first run) | 10 cannons (first run) | 10 cannons (second run) |
 |---|---:|---:|---:|
+| TNT per second | 1,680 | about 13,700 | **about 14,000** |
 | TPS | 20.0 | 16.8 | **17.2** |
 | CPU per tick | 8.6 ms | 47.4 ms | **45.5 ms** |
 | Slowest tick | 199 ms | 1,574 ms | 1,582 ms |
@@ -134,6 +137,7 @@ We wanted to know what it takes to make Hexa choke, so we built a faction base a
 
 - **Date and machine:** December 15, 2026. GravelHost Premium plan in Dallas, Ryzen 9 5950X, 10 GB of RAM, one player watching. Hexa `73d8a54`, with patches 0141 to 0143.
 - **Run it yourself:** build the plugin in `bench/host/cannonbench` and run `/cannonbench raid 10 24 2`. The first run is a warm-up. We removed some debug logging from the plugin after these runs.
+- **TNT per second** is worked out, not measured directly: all TNT fired, divided by the time the 24 volleys took at the TPS we measured. It counts the charge too.
 - **It's not a pure redstone cannon.** The plugin powers the dispensers (redstone dust carries part of the charge signal), sets the fuses, adds the sand stacks and removes sand that explosions throw away. It also turns off the random nudge new TNT gets and lifts the 100 TNT limit, as factions servers usually do. The dispensers, TNT, water, lava, falling sand and explosions are the server's own.
 - **TNT merging does a lot here.** Each barrel stacks its shot in one spot, so Hexa merges it into very few entities. A cannon that spreads its TNT out would cost more per TNT.
 - **Player-built cannons don't work properly yet.** We also pasted in three cannons made by sonodio. They fired, but damaged themselves, and only one got any TNT out of the barrel. We don't know yet if that's Hexa's TNT behavior or how we set them up.
