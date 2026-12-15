@@ -275,8 +275,8 @@ final class RaidBench implements Listener {
         for (final TNTPrimed shot : this.world.getEntitiesByClass(TNTPrimed.class)) {
             ++tnt;
             final Vector speed = shot.getVelocity();
-            if (speed.getX() < 2) continue;
             final Location at = shot.getLocation();
+            if (speed.getX() < 2 || at.getX() < 12) continue; // only once it is out of the barrel, sand in there would jam it
             for (int i = 0; i < this.barrels; ++i) {
                 if (this.shotAt[i] != null || Math.abs(at.getZ() - z(i) - 0.5) > 1 || Math.abs(at.getY() - y(i) - 1) > 1.5) continue;
                 this.shotAt[i] = at;
