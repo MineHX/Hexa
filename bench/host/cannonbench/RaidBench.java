@@ -50,7 +50,7 @@ final class RaidBench implements Listener {
 
     private static final int LEVELS = 10, LEVEL_HEIGHT = 7, TOP_LEVEL = 313, FLOOR = TOP_LEVEL - (LEVELS - 1) * LEVEL_HEIGHT - 1, TOP = 316;
     private static final int COLUMNS = 3, SPACING = 6, CANNON_GAP = 20, BARRELS = COLUMNS * LEVELS, CHARGES = 6;
-    private static final int CHARGE_PULSES = 3, SHOT_PULSES = 3, PULSE_GAP = 5, LAUNCH = 30, FLIGHT = 12;
+    private static final int CHARGE_PULSES = 3, SHOT_PULSES = 3, PULSE_GAP = 5, CHARGE_START = 11, LAUNCH = 30, FLIGHT = 12;
     private static final int SHOT_TNT = SHOT_PULSES * 10, CHARGE_TNT = CHARGE_PULSES * CHARGES * 3;
     private static final int WALL_X = 120, WALL_GAP = 7, WALL_THICK = 4, VOLLEY_TICKS = LAUNCH, TAIL_TICKS = 140;
     private static final String[] WALLS = {"cobble", "watered", "sand", "regen", "cobble", "gravel", "watered", "sand", "regen", "cobble", "watered", "gravel"};
@@ -255,9 +255,11 @@ final class RaidBench implements Listener {
     private void fire(final int volley) {
         this.volleyStart = Bukkit.getCurrentTick();
         this.flight = FLIGHT + Math.min(volley / 3, 10); // later volleys have further to go
+        // The charge is dispensed after the whole shot. TNT ticks oldest first: with an older charge in front of it, the
+        // shot would move out of range before the rest of the charge explodes.
         for (int pulse = 0; pulse < CHARGE_PULSES; ++pulse) {
-            this.later(pulse * PULSE_GAP, () -> this.powerCharge(Material.REDSTONE_BLOCK));
-            this.later(pulse * PULSE_GAP + 2, () -> this.powerCharge(Material.AIR));
+            this.later(CHARGE_START + pulse * PULSE_GAP, () -> this.powerCharge(Material.REDSTONE_BLOCK));
+            this.later(CHARGE_START + pulse * PULSE_GAP + 2, () -> this.powerCharge(Material.AIR));
         }
         for (int pulse = 0; pulse < SHOT_PULSES; ++pulse) {
             this.later(pulse * PULSE_GAP, () -> this.powerShot(Material.REDSTONE_BLOCK));
