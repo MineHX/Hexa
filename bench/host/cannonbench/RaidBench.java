@@ -64,7 +64,9 @@ final class RaidBench implements Listener {
     private final Location[] shotAt;
     private final Vector[] shotSpeed;
     private final int[] broken = new int[WALLS.length];
-    private int run, volleyStart, flight, exploded, atWalls, cannonHits, sandFired, sandLanded, mostTnt;
+    private final java.util.List<Location> chargeAt = new java.util.ArrayList<>();
+    private int misfires, launchTick;
+    private int run, volleyStart, flight, exploded, atWalls, cannonHits, sandFired, sandLanded, sandThrown, mostTnt;
     private long slowest, lastCpu;
     private boolean counting;
 
@@ -221,7 +223,7 @@ final class RaidBench implements Listener {
         this.later(400, () -> {
             Arrays.fill(this.broken, 0);
             Arrays.fill(this.shotAt, null);
-            this.exploded = this.atWalls = this.cannonHits = this.sandFired = this.sandLanded = this.mostTnt = 0;
+            this.exploded = this.atWalls = this.cannonHits = this.sandFired = this.sandLanded = this.sandThrown = this.mostTnt = 0;
             this.slowest = 0;
             this.counting = true;
             final long cpu = this.lastCpu = this.cpu(), time = System.nanoTime();
@@ -265,12 +267,26 @@ final class RaidBench implements Listener {
             this.later(pulse * PULSE_GAP, () -> this.powerShot(Material.REDSTONE_BLOCK));
             this.later(pulse * PULSE_GAP + 2, () -> this.powerShot(Material.AIR));
         }
-        for (int t = LAUNCH; t <= LAUNCH + 2; ++t) this.later(t, this::watchShots);
-        if (volley % 2 == 1) this.later(LAUNCH + this.flight + 1, this::shootSand);
+        for (int t = LAUNCH; t <= LAUNCH + 3; ++t) this.later(t, this::watchShots);
+        this.later(LAUNCH + this.flight + 1, () -> {
+            this.removeThrownSand();
+            if (volley % 2 == 1) this.shootSand();
+        });
     }
 
     /** Remembers where each shot is and how fast it goes right after it left. */
     private void watchShots() {
+        if (this.misfires < 4 && Bukkit.getCurrentTick() - this.launchTick == 2) {
+            for (final TNTPrimed shot : this.world.getEntitiesByClass(TNTPrimed.class)) {
+                final Location at = shot.getLocation();
+                if (at.getX() > 12 || this.misfires++ >= 4) continue;
+                final StringBuilder charge = new StringBuilder();
+                for (final Location c : this.chargeAt) if (Math.abs(c.getZ() - at.getZ()) < 2 && Math.abs(c.getY() - at.getY()) < 3) charge.append(String.format(Locale.ROOT, " (%.2f %.2f %.2f)", c.getX(), c.getY(), c.getZ()));
+                final StringBuilder blocks = new StringBuilder();
+                for (int x = 0; x <= 10; ++x) blocks.append(' ').append(this.world.getBlockAt(x, at.getBlockY(), at.getBlockZ()).getType());
+                this.plugin.getLogger().info(String.format(Locale.ROOT, "misfire: shot at (%.2f %.4f %.2f), fuse %d, age %d, speed %s | row:%s | charge exploded at:%s", at.getX(), at.getY(), at.getZ(), shot.getFuseTicks(), shot.getTicksLived(), shot.getVelocity(), blocks, charge));
+            }
+        }
         int tnt = 0;
         for (final TNTPrimed shot : this.world.getEntitiesByClass(TNTPrimed.class)) {
             ++tnt;
@@ -286,6 +302,19 @@ final class RaidBench implements Listener {
             }
         }
         this.mostTnt = Math.max(this.mostTnt, tnt);
+    }
+
+    /**
+     * Sand and gravel that is still falling when a volley explodes is thrown over a hundred blocks, also back into the
+     * barrels, where it blocks the next shot. Takes out what was thrown, right after the explosion.
+     */
+    private void removeThrownSand() {
+        for (final FallingBlock block : this.world.getEntitiesByClass(FallingBlock.class)) {
+            final Vector speed = block.getVelocity();
+            if (Math.abs(speed.getX()) < 1 && Math.abs(speed.getZ()) < 1 && speed.getY() < 1) continue;
+            block.remove();
+            ++this.sandThrown;
+        }
     }
 
     /** One sand per block of height, so the levels together make a column as high as the wall. */
@@ -333,8 +362,8 @@ final class RaidBench implements Listener {
         final StringBuilder walls = new StringBuilder("walls destroyed:");
         for (int w = 0; w < WALLS.length; ++w) walls.append(String.format(Locale.ROOT, "%s %d %s %d%% (%d blocks)", w == 0 ? "" : ",", w + 1, WALLS[w], this.destroyed(w), this.broken[w]));
         final String cost = String.format(Locale.ROOT, "run %d%s: cpu/tick %.2f ms, slowest tick %.0f ms, total %.0f ms, %.4f ms per TNT, tps %.2f", this.run, this.run == 0 ? " (warm-up)" : "", used / ticks, this.slowest / 1.0E6, used, used / Math.max(1, this.exploded), tps);
-        final String shots = String.format(Locale.ROOT, "tnt fired %d, exploded %d, at the walls %d of %d, left %d, most entities %d | sand fired %d, landed %d | cannon hits %d, dispensers lost %d",
-            this.barrels * this.volleys * (SHOT_TNT + CHARGE_TNT), this.exploded, this.atWalls, this.barrels * this.volleys * SHOT_TNT, left, this.mostTnt, this.sandFired, this.sandLanded, this.cannonHits, lost[0]);
+        final String shots = String.format(Locale.ROOT, "tnt fired %d, exploded %d, at the walls %d of %d, left %d, most entities %d | sand fired %d, landed %d, thrown away %d | cannon hits %d, dispensers lost %d",
+            this.barrels * this.volleys * (SHOT_TNT + CHARGE_TNT), this.exploded, this.atWalls, this.barrels * this.volleys * SHOT_TNT, left, this.mostTnt, this.sandFired, this.sandLanded, this.sandThrown, this.cannonHits, lost[0]);
         this.plugin.say(cost);
         this.plugin.say(shots);
         this.plugin.say(walls.toString());
@@ -374,6 +403,11 @@ final class RaidBench implements Listener {
         if (!this.counting || event.getLocation().getWorld() != this.world) return;
         ++this.exploded;
         if (event.getLocation().getX() > WALL_X - 4) ++this.atWalls;
+        if (this.misfires < 4 && event.getLocation().getX() < 12) {
+            if (this.launchTick != Bukkit.getCurrentTick()) this.chargeAt.clear();
+            this.launchTick = Bukkit.getCurrentTick();
+            this.chargeAt.add(event.getLocation());
+        }
         if (event.getLocation().getX() < 30 && !event.blockList().isEmpty() && this.cannonHits < 60) {
             final Location at = event.getLocation();
             this.plugin.getLogger().info(String.format(Locale.ROOT, "cannon hit at (%.2f %.2f %.2f) in %s, speed %s, tick %d of the volley: %s", at.getX(), at.getY(), at.getZ(), at.getBlock().getType(),
