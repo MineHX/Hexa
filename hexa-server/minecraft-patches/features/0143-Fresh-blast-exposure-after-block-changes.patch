@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: burnet01 <ddalin01@gmail.com>
+Date: Mon, 14 Dec 2026 23:20:00 -0600
+Subject: [PATCH] Fresh blast exposure after block changes
+
+Paper's optimize-explosions (on by default in Hexa) remembers how exposed
+each entity is to a blast for the rest of the tick. With several TNT on
+one spot the first blast can open a wall, but the next ones still used the
+answer from before it, so entities behind it took no damage or knockback.
+
+Forget the remembered answers whenever a block changes. Stacked TNT that
+breaks nothing (in water) still shares them.
+Part of environment.optimize-explosions, so it has no toggle of its own.
+
+diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
+index 0e6192f53f9ccd2d0e21d865e0103e2108225ee3..f3fa51a3954bf2943100d02020d648c02f8a514a 100644
+--- a/net/minecraft/world/level/chunk/LevelChunk.java
++++ b/net/minecraft/world/level/chunk/LevelChunk.java
+@@ -395,6 +395,7 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+             if (blockState == state) {
+                 return null;
+             } else {
++                if (!this.level.explosionDensityCache.isEmpty()) this.level.explosionDensityCache.clear(); // Hexa - Fresh blast exposure: blocks changed, so remembered answers may be wrong
+                 Block block = state.getBlock();
+                 // Hexa start - Longer rests: carts sleeping on a rail don't look at it themselves
+                 if ((block instanceof BaseRailBlock || blockState.getBlock() instanceof BaseRailBlock) && this.level instanceof ServerLevel && com.minehx.hexa.ConfigManager.sleepingEntities) {
