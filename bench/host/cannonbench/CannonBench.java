@@ -292,9 +292,12 @@ public final class CannonBench extends JavaPlugin implements Listener {
         return this.z(this.cannons - 1) + SPACING;
     }
 
-    /** Runs the action for every tower dispenser of a barrel: its position and the direction it faces. */
+    /**
+     * Runs the action for every tower dispenser of a barrel: its position and the direction it faces. From the top down,
+     * because a dispenser is also powered through the block above it: cut the power bottom up and it stays triggered.
+     */
     private void tower(final int z, final TowerBlock action) {
-        for (int y = Y + 2; y <= Y + TOWER_TOP; ++y) {
+        for (int y = Y + TOWER_TOP; y >= Y + 2; --y) {
             action.at(8, y, z - 1, BlockFace.SOUTH);
             action.at(8, y, z + 1, BlockFace.NORTH);
             if (y >= Y + 4) action.at(7, y, z, BlockFace.EAST);
@@ -471,7 +474,9 @@ public final class CannonBench extends JavaPlugin implements Listener {
         final double used = (this.cpu() - cpu) / 1.0E6, tps = ticks / ((System.nanoTime() - time) / 1.0E9);
         this.counting = false;
         int alive = 0, broken = 0;
-        for (final Entity entity : this.world.getEntities()) if (entity instanceof TNTPrimed) ++alive;
+        for (final Entity entity : this.world.getEntities()) if (entity instanceof TNTPrimed) {
+            if (++alive <= 3) this.getLogger().info("left over: " + entity.getLocation().toVector() + ", speed " + entity.getVelocity() + ", lived " + entity.getTicksLived());
+        }
         for (int i = 0; i < this.cannons; ++i) for (final Block block : this.dispensers(this.z(i))) if (block.getType() != Material.DISPENSER) ++broken;
         final int fired = this.cannons * this.salvos * CHARGES * 2 + this.shots();
         final String line = String.format(Locale.ROOT, "run %d%s: cpu/tick %.2f ms, slowest tick %.0f ms, total %.0f ms, idle %.2f ms/tick, tps %.2f | tnt fired %d, exploded %d, left %d | shots on the wall %d of %d, wall blocks broken %d | hits on the cannons %d, dispensers lost %d",
