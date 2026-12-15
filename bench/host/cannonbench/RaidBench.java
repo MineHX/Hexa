@@ -37,20 +37,20 @@ import org.bukkit.util.Vector;
  * /cannonbench raid [cannons=10] [volleys=8] [runs=3]
  *
  * One cannon is five barrels. Each barrel (it fires towards +x):
- *   - x 1..6: 18 charge dispensers around a water channel (the water keeps the charge from breaking the cannon)
+ *   - x 1..6: 18 charge dispensers that fire three times (54 TNT of charge) around a water channel (the water keeps the charge from breaking the cannon)
  *   - x 8: the shot column. Dispensers on three sides fire three times; the shots stack up on a carpet, whose height is
  *     exactly the center of the charge explosions, so they leave flat
  *   - a stack of sand joins the shot when it leaves. On the far side it lands around the TNT, which then also does damage in water
  *
- * What the plugin does instead of redstone: it powers the towers and the upper charge row, it shortens the fuse of the
- * later tower pulses so that the whole shot explodes in one tick, and it adds the sand at the moment the shot leaves. TNT, sand, water, lava, dispensers and explosions are the server's own.
+ * What the plugin does instead of redstone: it powers the towers and the upper charge row, it shortens the fuse of
+ * later pulses so that a whole charge, and a whole shot, explodes in one tick, and it adds the sand at the moment the shot leaves. TNT, sand, water, lava, dispensers and explosions are the server's own.
  */
 final class RaidBench implements Listener {
 
     private static final int Y = 280, FLOOR = Y - 4, TOP = 319;
     private static final int BARRELS = 5, SPACING = 6, CANNON_GAP = 20, CHARGES = 6;
     private static final int TOWER_TOP = 24, PULSES = 3, PULSE_START = 24, PULSE_GAP = 5, LAUNCH = 84, SAND = 14;
-    private static final int TOWER_SHOTS = 4 + 3 * (TOWER_TOP - 3), BARREL_TNT = CHARGES * 3 + PULSES * TOWER_SHOTS;
+    private static final int TOWER_SHOTS = 4 + 3 * (TOWER_TOP - 3), CHARGE_PULSES = 3, BARREL_TNT = CHARGE_PULSES * CHARGES * 3 + PULSES * TOWER_SHOTS;
     private static final int WALL_X = 120, WALL_GAP = 7, WALL_THICK = 4, VOLLEY_TICKS = 120, TAIL_TICKS = 140;
     private static final String[] WALLS = {"cobble", "watered", "sand", "regen", "cobble", "gravel", "watered", "sand", "regen", "cobble", "watered", "gravel"};
     private static final int END_X = WALL_X + WALLS.length * WALL_GAP;
@@ -62,7 +62,7 @@ final class RaidBench implements Listener {
     private final World world;
     private final boolean[] sandSent;
     private final int[] broken = new int[WALLS.length];
-    private int run, pulse, exploded, atWalls, cannonHits, sandFired, sandLanded, mostTnt;
+    private int run, pulse, chargePulse, exploded, atWalls, cannonHits, sandFired, sandLanded, mostTnt;
     private long slowest, lastCpu;
     private boolean counting;
 
@@ -238,8 +238,14 @@ final class RaidBench implements Listener {
 
     private void fire() {
         Arrays.fill(this.sandSent, false);
-        this.powerCharge(Material.REDSTONE_BLOCK);
-        this.later(4, () -> this.powerCharge(Material.AIR));
+        for (int pulse = 0; pulse < CHARGE_PULSES; ++pulse) {
+            final int number = pulse;
+            this.later(pulse * PULSE_GAP, () -> {
+                this.chargePulse = number;
+                this.powerCharge(Material.REDSTONE_BLOCK);
+            });
+            this.later(pulse * PULSE_GAP + 2, () -> this.powerCharge(Material.AIR));
+        }
         for (int pulse = 0; pulse < PULSES; ++pulse) {
             final int number = pulse;
             this.later(PULSE_START + pulse * PULSE_GAP, () -> {
@@ -320,7 +326,7 @@ final class RaidBench implements Listener {
         if (!(event.getEntity() instanceof TNTPrimed tnt) || tnt.getWorld() != this.world) return;
         tnt.setVelocity(new Vector(0, tnt.getVelocity().getY(), 0));
         // TNT that explodes a few ticks earlier would blow the rest of the same shot away
-        if (tnt.getLocation().getX() > 8) tnt.setFuseTicks(80 - this.pulse * PULSE_GAP);
+        tnt.setFuseTicks(80 - (tnt.getLocation().getX() > 8 ? this.pulse : this.chargePulse) * PULSE_GAP);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
