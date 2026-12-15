@@ -101,32 +101,38 @@ We also compared the first two patches on and off in the same build on our Dalla
 
 We wanted to know what it takes to make Hexa choke, so we built a faction base and shot it to pieces. Ten cannons stand 120 blocks from twelve walls. Each has 30 barrels from build height down and fires every 1.5 seconds. One volley from all ten is 9,000 TNT at the walls, plus 16,200 TNT of charge to launch it.
 
-**That's about 14,000 TNT per second**, and about 5,000 of those are shots flying at the walls. The cannons are timed for 16,800 per second at a full 20 TPS; the lag slowed them down a little.
+**That's about 16,000 TNT per second**, and about 5,700 of those are shots flying at the walls. The cannons are timed for 16,800 per second at a full 20 TPS.
 
-**Hexa held 17 TPS, and all 604,800 TNT exploded.** This is Hexa only: we haven't run it on TequilaSpigot or any other jar.
+**Hexa holds 19 TPS, and all 604,800 TNT explode.** The first time we ran this, one tick froze for 1.6 seconds. We fixed that, and the slowest tick is now 0.37 seconds. This is Hexa only: we haven't run it on TequilaSpigot or any other jar.
 
-| 24 volleys on a Ryzen 9 5950X | 1 cannon (first run) | 10 cannons (first run) | 10 cannons (second run) |
-|---|---:|---:|---:|
-| TNT per second | 1,680 | about 13,700 | **about 14,000** |
-| TPS | 20.0 | 16.8 | **17.2** |
-| CPU per tick | 8.6 ms | 47.4 ms | **45.5 ms** |
-| Slowest tick | 199 ms | 1,574 ms | 1,582 ms |
-| TNT exploded | 60,480 of 60,480 | 604,800 of 604,800 | 604,800 of 604,800 |
-| Shots that reached the base | 93% | 99% | 99% |
-| Dispensers lost | 0 | 0 | 0 |
+| 10 cannons, 24 volleys, Ryzen 9 5950X | Before | Now | Change |
+|---|---:|---:|---|
+| Slowest tick | 1,582 ms | **369 ms** | **77% shorter** |
+| CPU per tick | 45.5 ms | **35.2 ms** | **23% lower** |
+| TPS | 17.2 | **19.3** | |
+| TNT per second | about 14,000 | **about 16,000** | |
+| TNT exploded | 604,800 of 604,800 | 604,800 of 604,800 | same |
+| Shots that reached the base | 99% | 99% | same |
+| Dispensers lost | 0 | 0 | same |
 
-**The weak spot is spikes.** The average tick fits in 50 ms, but the slowest took 1.6 seconds, which players would feel as a freeze. We think it's the tick where a whole volley hits the walls, but we haven't profiled it yet.
+**What caused the freeze:** a blast follows 1,352 rays to see which blocks break. The TNT of a cannon shot all explodes in exactly the same spot, and we followed every ray again for each one.
 
-**What ten cannons did to the base** (second run, share of each wall destroyed in front of the cannons):
+**What we changed** (`performance.explosions.reuse-rays`, on by default): from the second blast on a spot, Hexa knows how much power each ray needs to break something and skips the ones that are too weak. When a block changes, only the rays that went through it are checked again. Checking what shields an entity from a blast is cheaper too.
+
+**Same explosions, just cheaper.** We compared 140,000 blasts with the plain vanilla calculation, using the same random numbers: in this raid, and in random terrain with slabs, fences, lava, mobs and plugins that protect blocks. Every blast broke the same blocks in the same order.
+
+**What's left:** 0.37 seconds is still a hitch players can notice. Most of it now comes from launching the cannons, when 16,200 TNT of charge explodes at once.
+
+**What ten cannons did to the base** (share of each wall destroyed in front of the cannons):
 
 | Wall | Destroyed |
 |---|---:|
 | 1. Cobblestone | 96% |
-| 2. Cobblestone behind water | 43% |
-| 3. Sand | 100% |
-| 4. Regen wall (lava and water) | 47% |
-| 5. Cobblestone | 17% |
-| 6. Gravel | 48% |
+| 2. Cobblestone behind water | 41% |
+| 3. Sand | 99% |
+| 4. Regen wall (lava and water) | 44% |
+| 5. Cobblestone | 15% |
+| 6. Gravel | 45% |
 | 7 to 12 | 0% |
 
 > [!TIP]
@@ -135,8 +141,10 @@ We wanted to know what it takes to make Hexa choke, so we built a faction base a
 <details>
 <summary><b>Setup and caveats</b></summary>
 
-- **Date and machine:** December 15, 2026. GravelHost Premium plan in Dallas, Ryzen 9 5950X, 10 GB of RAM, one player watching. Hexa `73d8a54`, with patches 0141 to 0143.
-- **Run it yourself:** build the plugin in `bench/host/cannonbench` and run `/cannonbench raid 10 24 2`. The first run is a warm-up. We removed some debug logging from the plugin after these runs.
+- **Date and machine:** December 15, 2026. GravelHost Premium plan in Dallas, Ryzen 9 5950X, 10 GB of RAM. Before: Hexa `73d8a54`, with patches 0141 to 0143. Now: the same plus patch 0144.
+- **Which runs:** the table shows the second run of each, after a warm-up. Now, the first run was 38.5 ms with a slowest tick of 466 ms, and a third was 35.4 ms and 370 ms. One player was watching the "before" runs and nobody the new ones, but that isn't the difference: the old build without players still had a slowest tick of 1,659 ms.
+- **One cannon on its own** (old build, first run): 20 TPS, 8.6 ms of CPU per tick, slowest tick 199 ms.
+- **Run it yourself:** build the plugin in `bench/host/cannonbench` and run `/cannonbench raid 10 24 3`. The first run is a warm-up. We removed some debug logging from the plugin between the old and the new runs.
 - **TNT per second** is worked out, not measured directly: all TNT fired, divided by the time the 24 volleys took at the TPS we measured. It counts the charge too.
 - **It's not a pure redstone cannon.** The plugin powers the dispensers (redstone dust carries part of the charge signal), sets the fuses, adds the sand stacks and removes sand that explosions throw away. It also turns off the random nudge new TNT gets and lifts the 100 TNT limit, as factions servers usually do. The dispensers, TNT, water, lava, falling sand and explosions are the server's own.
 - **TNT merging does a lot here.** Each barrel stacks its shot in one spot, so Hexa merges it into very few entities. A cannon that spreads its TNT out would cost more per TNT.
