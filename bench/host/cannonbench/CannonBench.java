@@ -69,7 +69,7 @@ public final class CannonBench extends JavaPlugin implements Listener {
         if (args.length > 0 && args[0].equalsIgnoreCase("raid")) {
             this.out = sender;
             this.busy = true;
-            final int[] n = {10, 8, 3};
+            final int[] n = {10, 24, 3};
             for (int i = 0; i < n.length && i + 1 < args.length; ++i) n[i] = Integer.parseInt(args[i + 1]);
             this.world = new RaidBench(this, n[0], n[1], n[2]).world();
             this.liftTntLimit();
