@@ -31,13 +31,14 @@ Both servers on the same laptop, one after the other, **with the configs they sh
 | One player standing AFK, 95th percentile | 4.6 ms | **1.8 ms** | **Hexa**, 61% lower |
 | Redstone, 1,600 pistons: CPU per tick | 48.2 ms | **14.8 ms** | **Hexa**, 69% lower |
 | Redstone, 1,600 pistons: longest gap between ticks | 313 ms | **56 ms** | **Hexa** |
+| Redstone again, with Tequila switched to Alternate Current: CPU per tick | 17.9 ms | **14.8 ms** | **Hexa**, 17% lower |
 | 1,200 TNT: CPU per tick | **5.0 ms** | 5.6 ms | **Tequila**, 11% lower |
 | 1,200 TNT: CPU per 1,000 blocks broken | **81 ms** | 105 ms | **Tequila**, 23% lower |
 | Empty server, median tick | 0.3 ms | 0.2 to 0.3 ms | Tie |
 
 **Where Tequila wins:** TNT. It also set off all 1,200 TNT, while Hexa set off 1,180 and left the same number, 20, in both runs. We don't know why yet and are treating it as a possible bug.
 
-**Why redstone is so far apart:** we haven't split it up. Hexa ships with Paper's Alternate Current redstone turned on and Tequila ships with `VANILLA`, so some of the gap may be that one setting, which any Paper fork can change.
+**Why redstone is so far apart:** mostly one setting. Hexa ships with Paper's Alternate Current redstone turned on and Tequila ships with `VANILLA`. Switching it on in Tequila closed about 90% of the gap: 48.2 ms down to 17.9, against Hexa's 14.8. If you run Tequila, or any Paper fork, set `redstone-implementation: ALTERNATE_CURRENT` in `config/paper-world-defaults.yml`.
 
 <details>
 <summary>Every run, and how we tested</summary>
@@ -56,6 +57,7 @@ Both servers on the same laptop, one after the other, **with the configs they sh
 | TNT exploded | 1,200 | 1,200 | 1,180 | 1,180 |
 | Blocks destroyed | 20,935 | 20,935 | 18,347 | 18,135 |
 
+- **Redstone with Alternate Current on Tequila:** two runs, 17.7 and 17.9 ms of CPU per tick, 140.6 ms per 8-tick cycle in both, longest gap 67 and 68 ms, no gaps over 100 ms. Everything else stayed at its default.
 - **Date and machine:** December 14, 2026. Ryzen AI 7 350 laptop, 32 GB of RAM, Windows 11, Java 25.
 - **Builds:** both Minecraft 1.21.11. Tequila `0a95d6a`, Hexa `f4ecfa6`. View and simulation distance 10 on both.
 - **Redstone and TNT:** VoxelBench 3.0.0, `/bench test redstone` and `/bench test explosion 1200`, twice per server. The first run is a warm-up, so the top table uses the second. VoxelBench's own TNT limit was raised from 200 to 1,200 on both.

@@ -76,7 +76,7 @@ Click a jar to see exactly what each cell above stands for, in their words.
 - **Plugin compatibility:** Full Paper / Purpur API
 - **Combat:** Hit and damage packets skip batching and go out at once; cheaper swing checks
 - **TNT / explosions:** Half done. TNT merging came from an upstream patch and we've tweaked it, and a chunk with 512+ block changes in one tick gets one resend instead of hundreds of block packets. Explosions also use a faster block cache (about 4% lower tick time in our test). Nowhere near a fully optimized cannon setup yet
-- **Redstone:** Optimized out of the box: 69% less CPU than TequilaSpigot in a 1,600-piston test, [default configs on both](#hexa-vs-tequilaspigot). Paper's Alternate Current is on by default (every Paper fork has the option), and block updates that would do nothing are skipped. We also made wire lookups cheaper, which showed no measurable gain on its own
+- **Redstone:** Optimized out of the box: 69% less CPU than TequilaSpigot in a 1,600-piston test on default configs, and [17% less with the same redstone engine on both](#hexa-vs-tequilaspigot). Most of that is Paper's Alternate Current, which we turn on by default and every Paper fork has. Block updates that would do nothing are also skipped. We also made wire lookups cheaper, which showed no measurable gain on its own
 - **Falling blocks:** Skips block checks in empty air (no measurable gain in our test yet). Optional `cannons.load-chunks` keeps chunks loaded around TNT and falling blocks, off by default
 - **Hoppers & block entities:** Furnaces, smokers, blast furnaces, brewing stands and campfires skip their ticks while not in use; compact ticker lists
 - **Fixes and extras:** Lag Shield (lowers view and simulation distance during a lag spike, then restores it); SOTW grace period with a bossbar; hub mode; virtual block and entity API; mob AI modes; global spawner values; footstep, leaf decay and advancement toggles; startup config optimizer
@@ -199,11 +199,11 @@ Our numbers come with their test setup (a GravelHost Premium plan in Dallas, Ryz
 
 ## Hexa vs. TequilaSpigot
 
-TequilaSpigot is the only paid jar here that we've run ourselves. **The short version: Hexa used far less CPU with a player online and in the redstone test. Tequila won TNT, and it's still the better jar for cannons.**
+TequilaSpigot is the only paid jar here that we've run ourselves. **The short version: on default settings, Hexa used far less CPU with a player online and in the redstone test, though one setting brings Tequila's redstone close. Tequila won TNT, and it's still the better jar for cannons.**
 
 ### What we measured
 
-Same laptop, Minecraft 1.21.11 and the default configs on both, because that's what you get when you download a jar and run it. Lower is better.
+Same laptop, Minecraft 1.21.11 and the default configs on both, because that's what you get when you download a jar and run it. The one row with a changed setting says so. Lower is better.
 
 | Test | Hexa | TequilaSpigot | Winner |
 |---|---:|---:|---|
@@ -211,6 +211,7 @@ Same laptop, Minecraft 1.21.11 and the default configs on both, because that's w
 | One player AFK, 95th percentile | **1.8 ms** | 4.6 ms | **Hexa**, 61% lower |
 | Redstone, 1,600 pistons: CPU per tick | **14.8 ms** | 48.2 ms | **Hexa**, 69% lower |
 | Redstone: longest gap between ticks | **56 ms** | 313 ms | **Hexa** |
+| Redstone, Tequila switched to Alternate Current: CPU per tick | **14.8 ms** | 17.9 ms | **Hexa**, 17% lower |
 | 1,200 TNT: CPU per tick | 5.6 ms | **5.0 ms** | **Tequila**, 11% lower |
 | 1,200 TNT: CPU per 1,000 blocks broken | 105 ms | **81 ms** | **Tequila**, 23% lower |
 | 1,200 TNT: how many exploded | 1,180 | **1,200** | **Tequila** |
@@ -220,7 +221,7 @@ Same laptop, Minecraft 1.21.11 and the default configs on both, because that's w
 
 - **We lost TNT, and not only on speed.** Hexa left 20 of the 1,200 TNT unexploded in both runs. We don't know why yet, and it could be a bug.
 - **Hexa was slow the first time.** Its first TNT run used twice the CPU of Tequila's first run (3,172 vs. 1,563 ms). The table uses each server's second run.
-- **The redstone win may be partly one setting.** Hexa turns on Paper's Alternate Current by default and Tequila ships with `VANILLA`. Tequila owners can switch it on too, and we haven't tested how much of the gap that closes.
+- **Most of the redstone win is one setting.** Hexa turns on Paper's Alternate Current by default and Tequila ships with `VANILLA`. Switching it on in Tequila closed about 90% of the gap. Hexa was still 17% lower, but if you own Tequila, change that one line and redstone stops being a reason to switch.
 - **At one player, you wouldn't feel the difference.** 1.3 ms and 3.6 ms are both far below the 50 ms limit. We haven't compared them with a full server.
 - **No real cannons were fired.** The test sets off plain TNT. Sand, cannon timing, and shots that cross chunks are what Tequila is built for, and we didn't measure them.
 - **It's a small test, and we made one of the jars.** Two benchmark runs per server on a laptop, each with its own generated world. Run it yourself if you can: the steps and every run are in [Benchmarks](BENCHMARKS.md#head-to-head-tequilaspigot).

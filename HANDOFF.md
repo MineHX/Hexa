@@ -16,7 +16,7 @@ the factions benchmark's 10% PvP share. Use AC power, simulation distance 6 and 
 Run by hand on the owner's laptop, default configs, both 1.21.11 (Tequila `0a95d6a`, Hexa `f4ecfa6`). Results and setup: `docs/BENCHMARKS.md`.
 - AFK and redstone: Hexa well ahead. TNT (1,200): Tequila about 11% less CPU, 23% less per block broken.
 - **Open: 20 of 1,200 TNT never exploded on Hexa, in both runs** (`explodeSeen` 1180, `aliveBeforeCleanup` 20). Tequila: 1,200 of 1,200. Cause unknown. First things to try: `merge-tnt: false`, then `explosions.block-cache: false`.
-- Open: the redstone gap isn't split between Alternate Current (Hexa's default, Tequila ships `VANILLA`) and our own patches. One Tequila run on `ALTERNATE_CURRENT` would answer it.
+- Redstone gap split: Tequila on `ALTERNATE_CURRENT` drops from 48.2 to 17.9 ms CPU per tick (17.7 in run 1) against Hexa's 14.8 (15.5 in run 1). About 90% of the gap was that setting; Hexa's remaining lead is 17%, cause not profiled.
 - Hexa's first TNT run cost 66% more CPU than its second (3,172 vs 1,906 ms); Tequila had no such warm-up cost.
 - Compare `mainThreadCpuMs / tickCount`, not VoxelBench's MSPT: its sample filter dropped 40% and 81% of samples in two otherwise equal runs.
 
