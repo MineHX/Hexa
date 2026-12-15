@@ -65,7 +65,25 @@ public final class CannonBench extends JavaPlugin implements Listener {
             sender.sendMessage("[cannonbench] already running");
             return true;
         }
-        if (args.length > 0 && args[0].equalsIgnoreCase("load")) return this.loadCannon(sender, args);
+        if (args.length > 0 && args[0].equalsIgnoreCase("load")) {
+            this.big = false;
+            return this.loadCannon(sender, args);
+        }
+        this.big = args.length > 0 && args[0].equalsIgnoreCase("1k");
+        if (this.big) {
+            this.cannons = (args.length > 1 ? Integer.parseInt(args[1]) : 10) * BARRELS;
+            this.salvos = Math.min(20, args.length > 2 ? Integer.parseInt(args[2]) : 5);
+            this.runs = args.length > 3 ? Integer.parseInt(args[3]) : 3;
+            this.out = sender;
+            this.busy = true;
+            this.run = 0;
+            this.setup();
+            this.liftTntLimit();
+            this.watch(new Location(this.world, -25, Y + 45, this.width() / 2.0, -90, 25));
+            this.say(this.cannons / BARRELS + " cannons shooting " + BARRELS * PULSES * TOWER_SHOTS + " TNT each, " + this.salvos + " volleys per run, " + this.runs + " runs (the first is a warm-up)");
+            this.later(60, this::startRun);
+            return true;
+        }
         this.runs = args.length > 0 ? Integer.parseInt(args[0]) : 4;
         this.cannons = args.length > 1 ? Integer.parseInt(args[1]) : 12;
         this.salvos = args.length > 2 ? Integer.parseInt(args[2]) : 10;
@@ -192,8 +210,8 @@ public final class CannonBench extends JavaPlugin implements Listener {
     /** Factions servers remove the random sideways nudge of new TNT; player-built cannons are designed for that. Same on every jar tested. */
     @EventHandler
     public void onTntSpawn(final org.bukkit.event.entity.EntitySpawnEvent event) {
-        if (event.getEntity() instanceof TNTPrimed tnt && tnt.getWorld().getName().startsWith("cannon_")) {
-            this.spawned.put(tnt.getUniqueId(), Bukkit.getCurrentTick());
+        if (event.getEntity() instanceof TNTPrimed tnt && (tnt.getWorld().getName().startsWith("cannon_") || tnt.getWorld().getName().equals("cannon1k"))) {
+            if (!this.big) this.spawned.put(tnt.getUniqueId(), Bukkit.getCurrentTick());
             tnt.setVelocity(new org.bukkit.util.Vector(0, tnt.getVelocity().getY(), 0));
         }
     }
@@ -255,21 +273,72 @@ public final class CannonBench extends JavaPlugin implements Listener {
         }
     }
 
+    // ---- the 1k cannon: /cannonbench 1k [cannons=10] [volleys=5] [runs=3]
+    // Five barrels side by side. Each barrel has the water charge of the small cannon, and a tower of dispensers on three
+    // sides of the shot column that fires three times while the charge burns down. The shots fall onto the slab, stack up
+    // and leave together. The plugin powers the towers directly: redstone can't climb that high without adding delay.
+
+    private static final int BARRELS = 5, PULSES = 3, TOWER_TOP = 24, TOWER_SHOTS = 4 + 3 * (TOWER_TOP - 3);
+    private static final int PULSE_START = 24, PULSE_GAP = 5, VOLLEY_TICKS = 120;
+    private boolean big;
+    private long slowest, lastCpu;
+
+    /** Z of a barrel; the 1k cannons have a gap between them. */
+    private int z(final int barrel) {
+        return barrel * SPACING + (this.big ? barrel / BARRELS * SPACING : 0);
+    }
+
     private int width() {
-        return this.cannons * SPACING;
+        return this.z(this.cannons - 1) + SPACING;
+    }
+
+    /** Runs the action for every tower dispenser of a barrel: its position and the direction it faces. */
+    private void tower(final int z, final TowerBlock action) {
+        for (int y = Y + 2; y <= Y + TOWER_TOP; ++y) {
+            action.at(8, y, z - 1, BlockFace.SOUTH);
+            action.at(8, y, z + 1, BlockFace.NORTH);
+            if (y >= Y + 4) action.at(7, y, z, BlockFace.EAST);
+        }
+    }
+
+    private interface TowerBlock {
+        void at(int x, int y, int z, BlockFace facing);
+    }
+
+    private void buildTower(final int z) {
+        this.fill(6, Y + 3, z - 2, 8, Y + TOWER_TOP, z + 2, Material.AIR); // also removes the small cannon's delay line
+        this.fill(0, Y + 3, z - 2, 5, Y + 3, z - 2, Material.AIR);
+        this.tower(z, this::dispenser);
+    }
+
+    private void power(final Material type) {
+        for (int i = 0; i < this.cannons; ++i) this.tower(this.z(i), (x, y, z, facing) -> this.set(x - facing.getModX(), y, z - facing.getModZ(), type));
+    }
+
+    private void fireVolley() {
+        this.fire();
+        for (int pulse = 0; pulse < PULSES; ++pulse) {
+            this.later(PULSE_START + pulse * PULSE_GAP, () -> this.power(Material.REDSTONE_BLOCK));
+            this.later(PULSE_START + pulse * PULSE_GAP + 2, () -> this.power(Material.AIR));
+        }
+    }
+
+    private int shots() {
+        return this.cannons * this.salvos * (this.big ? PULSES * TOWER_SHOTS : 1);
     }
 
     private void setup() {
-        this.world = Bukkit.getWorld("cannonbench");
+        final String name = this.big ? "cannon1k" : "cannonbench";
+        this.world = Bukkit.getWorld(name);
         if (this.world == null) {
-            this.world = new WorldCreator("cannonbench").generator(new ChunkGenerator() {}).generateStructures(false).createWorld();
+            this.world = new WorldCreator(name).generator(new ChunkGenerator() {}).generateStructures(false).createWorld();
             this.world.setAutoSave(false);
         }
         for (int x = -2; x <= (WALL_X + 40) >> 4; ++x) {
             for (int z = -3; z <= (this.width() + 32) >> 4; ++z) this.world.addPluginChunkTicket(x, z, this);
         }
         this.fill(-6, FLOOR, -20, WALL_X + 20, FLOOR, this.width() + 20, Material.OBSIDIAN);
-        for (int i = 0; i < this.cannons; ++i) this.buildCannon(i * SPACING);
+        for (int i = 0; i < this.cannons; ++i) this.buildCannon(this.z(i));
     }
 
     private void fill(final int x1, final int y1, final int z1, final int x2, final int y2, final int z2, final Material type) {
@@ -330,6 +399,7 @@ public final class CannonBench extends JavaPlugin implements Listener {
         this.set(7, Y + 3, z - 2, Material.REDSTONE_WIRE);
         this.set(8, Y + 3, z - 2, Material.REDSTONE_WIRE);
         this.repeater(8, Y + 3, z - 1, BlockFace.NORTH, 2);
+        if (this.big) this.buildTower(z);
         this.set(0, Y + 1, z, Material.WATER);
     }
 
@@ -339,13 +409,14 @@ public final class CannonBench extends JavaPlugin implements Listener {
             blocks.add(this.world.getBlockAt(x, Y + 1, z - 1));
             blocks.add(this.world.getBlockAt(x, Y + 1, z + 1));
         }
-        blocks.add(this.world.getBlockAt(8, Y + 3, z));
+        if (this.big) this.tower(z, (x, y, bz, facing) -> blocks.add(this.world.getBlockAt(x, y, bz)));
+        else blocks.add(this.world.getBlockAt(8, Y + 3, z));
         return blocks;
     }
 
     private void load() {
         for (int i = 0; i < this.cannons; ++i) {
-            for (final Block block : this.dispensers(i * SPACING)) {
+            for (final Block block : this.dispensers(this.z(i))) {
                 if (block.getState(false) instanceof Dispenser dispenser) dispenser.getInventory().setItem(0, new ItemStack(Material.TNT, 64));
             }
         }
@@ -361,8 +432,9 @@ public final class CannonBench extends JavaPlugin implements Listener {
 
     private void startRun() {
         for (final Entity entity : this.world.getEntities()) if (!(entity instanceof Player)) entity.remove();
-        for (int i = 0; i < this.cannons; ++i) this.buildCannon(i * SPACING);
+        for (int i = 0; i < this.cannons; ++i) this.buildCannon(this.z(i));
         this.fill(WALL_X, FLOOR + 1, -10, WALL_X + WALL_DEPTH - 1, TOP, this.width() + 4, Material.COBBLESTONE);
+        if (this.big) this.fill(WALL_X + WALL_DEPTH, FLOOR + 1, -10, WALL_X + WALL_DEPTH, TOP, this.width() + 4, Material.OBSIDIAN);
         this.load();
         final int wall = this.wall();
         // let the water settle, then measure the same world with nothing firing
@@ -373,17 +445,25 @@ public final class CannonBench extends JavaPlugin implements Listener {
                 this.explosions = this.wallExplosions = this.cannonHits = 0;
                 this.counting = true;
                 final long cpu = this.cpu(), time = System.nanoTime();
-                for (int s = 0; s < this.salvos; ++s) this.later(1 + s * SALVO_TICKS, this::fire);
-                final int ticks = this.salvos * SALVO_TICKS + TAIL_TICKS;
+                final int gap = this.big ? VOLLEY_TICKS : SALVO_TICKS, ticks = this.salvos * gap + TAIL_TICKS;
+                for (int s = 0; s < this.salvos; ++s) this.later(1 + s * gap, this.big ? this::fireVolley : this::fire);
+                this.slowest = 0;
+                this.lastCpu = cpu;
+                this.getServer().getScheduler().runTaskTimer(this, task -> {
+                    final long now = this.cpu();
+                    this.slowest = Math.max(this.slowest, now - this.lastCpu);
+                    this.lastCpu = now;
+                    if (!this.counting) task.cancel();
+                }, 1L, 1L);
                 this.later(ticks, () -> this.finishRun(cpu, time, ticks, wall, idle));
             });
         });
     }
 
     private void fire() {
-        for (int i = 0; i < this.cannons; ++i) this.set(-2, Y + 2, i * SPACING, Material.REDSTONE_BLOCK);
+        for (int i = 0; i < this.cannons; ++i) this.set(-2, Y + 2, this.z(i), Material.REDSTONE_BLOCK);
         this.later(6, () -> {
-            for (int i = 0; i < this.cannons; ++i) this.set(-2, Y + 2, i * SPACING, Material.AIR);
+            for (int i = 0; i < this.cannons; ++i) this.set(-2, Y + 2, this.z(i), Material.AIR);
         });
     }
 
@@ -392,15 +472,16 @@ public final class CannonBench extends JavaPlugin implements Listener {
         this.counting = false;
         int alive = 0, broken = 0;
         for (final Entity entity : this.world.getEntities()) if (entity instanceof TNTPrimed) ++alive;
-        for (int i = 0; i < this.cannons; ++i) for (final Block block : this.dispensers(i * SPACING)) if (block.getType() != Material.DISPENSER) ++broken;
-        final int fired = this.cannons * this.salvos * (CHARGES * 2 + 1);
-        final String line = String.format(Locale.ROOT, "run %d%s: cpu/tick %.2f ms, total %.0f ms, idle %.2f ms/tick, tps %.2f | tnt fired %d, exploded %d, left %d | shots on the wall %d of %d, wall blocks broken %d | hits on the cannons %d, dispensers lost %d",
-            this.run, this.run == 0 ? " (warm-up)" : "", used / ticks, used, idle, tps, fired, this.explosions, alive, this.wallExplosions, this.cannons * this.salvos, wall - this.wall(), this.cannonHits, broken);
+        for (int i = 0; i < this.cannons; ++i) for (final Block block : this.dispensers(this.z(i))) if (block.getType() != Material.DISPENSER) ++broken;
+        final int fired = this.cannons * this.salvos * CHARGES * 2 + this.shots();
+        final String line = String.format(Locale.ROOT, "run %d%s: cpu/tick %.2f ms, slowest tick %.0f ms, total %.0f ms, idle %.2f ms/tick, tps %.2f | tnt fired %d, exploded %d, left %d | shots on the wall %d of %d, wall blocks broken %d | hits on the cannons %d, dispensers lost %d",
+            this.run, this.run == 0 ? " (warm-up)" : "", used / ticks, this.slowest / 1.0E6, used, idle, tps, fired, this.explosions, alive, this.wallExplosions, this.shots(), wall - this.wall(), this.cannonHits, broken);
         this.say(line);
+        if (this.big) this.say(String.format(Locale.ROOT, "run %d: %.3f ms cpu per exploded TNT", this.run, used / Math.max(1, this.explosions)));
         try {
             this.getDataFolder().mkdirs();
             Files.writeString(new File(this.getDataFolder(), "results.txt").toPath(),
-                new java.util.Date() + " | " + Bukkit.getVersion() + " | " + this.cannons + "x" + this.salvos + " | " + line + System.lineSeparator(), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+                new java.util.Date() + " | " + Bukkit.getVersion() + " | " + (this.big ? "1k " + this.cannons / BARRELS : String.valueOf(this.cannons)) + "x" + this.salvos + " | " + line + System.lineSeparator(), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         } catch (final java.io.IOException ex) {
             this.say("could not write results.txt: " + ex);
         }

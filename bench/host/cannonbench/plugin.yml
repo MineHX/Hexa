@@ -5,7 +5,7 @@ api-version: '1.21'
 description: Fires real dispenser cannons at a wall and measures main-thread CPU
 commands:
   cannonbench:
-    description: "cannonbench [runs] [cannons] [salvos]"
+    description: "cannonbench [runs] [cannons] [salvos] | 1k [cannons] [volleys] [runs] | load <name> [shots] [gap] [engine]"
     permission: cannonbench.use
 permissions:
   cannonbench.use:
