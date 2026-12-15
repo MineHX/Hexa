@@ -15,7 +15,7 @@ the factions benchmark's 10% PvP share. Use AC power, simulation distance 6 and 
 
 Run by hand on the owner's laptop, default configs, both 1.21.11 (Tequila `0a95d6a`, Hexa `f4ecfa6`). Results and setup: `docs/BENCHMARKS.md`.
 - AFK and redstone: Hexa well ahead. TNT (1,200): Tequila about 11% less CPU, 23% less per block broken.
-- **Open: 20 of 1,200 TNT never exploded on Hexa, in both runs** (`explodeSeen` 1180, `aliveBeforeCleanup` 20). Tequila: 1,200 of 1,200. Cause unknown. First things to try: `merge-tnt: false`, then `explosions.block-cache: false`.
+- **Solved: 20 of 1,200 TNT never exploded on Hexa** (Tequila: 0). Not a bug: blasts throw them out of VoxelBench's 5x5 ticking chunks and they freeze with 1 to 22 fuse ticks left. Tequila ships `cannon-entities.load-chunks: true`; our `cannons.load-chunks` is off by default. Tested on dallas-node, 3 runs each: on = 0 left every time, off = 28, 28, 20 left, and it still happens with `merge-tnt: false`. Older builds without the explosion cache did it too (8 to 31 left). Cost of the option: about 0.2 ms CPU per tick (2.8 to 3.0).
 - Redstone gap split: Tequila on `ALTERNATE_CURRENT` drops from 48.2 to 17.9 ms CPU per tick (17.7 in run 1) against Hexa's 14.8 (15.5 in run 1). About 90% of the gap was that setting; Hexa's remaining lead is 17%, cause not profiled.
 - Hexa's first TNT run cost 66% more CPU than its second (3,172 vs 1,906 ms); Tequila had no such warm-up cost.
 - Compare `mainThreadCpuMs / tickCount`, not VoxelBench's MSPT: its sample filter dropped 40% and 81% of samples in two otherwise equal runs.

@@ -219,7 +219,7 @@ Same laptop, Minecraft 1.21.11 and the default configs on both, because that's w
 
 ### What these results don't prove
 
-- **We lost TNT, and not only on speed.** Hexa left 20 of the 1,200 TNT unexploded in both runs. We don't know why yet, and it could be a bug.
+- **We lost TNT, and not only on speed.** Hexa left 20 of the 1,200 TNT unexploded in both runs. Blasts threw them out of the loaded area, where they froze. Tequila keeps chunks loaded around cannon TNT by default, and Hexa doesn't. Turn on `cannons.load-chunks` in `hexa.yml` and all 1,200 explode, which we confirmed in three runs on our test server. Factions servers should turn it on.
 - **Hexa was slow the first time.** Its first TNT run used twice the CPU of Tequila's first run (3,172 vs. 1,563 ms). The table uses each server's second run.
 - **Most of the redstone win is one setting.** Hexa turns on Paper's Alternate Current by default and Tequila ships with `VANILLA`. Switching it on in Tequila closed about 90% of the gap. Hexa was still 17% lower, but if you own Tequila, change that one line and redstone stops being a reason to switch.
 - **At one player, you wouldn't feel the difference.** 1.3 ms and 3.6 ms are both far below the 50 ms limit. We haven't compared them with a full server.

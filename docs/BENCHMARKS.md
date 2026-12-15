@@ -36,7 +36,9 @@ Both servers on the same laptop, one after the other, **with the configs they sh
 | 1,200 TNT: CPU per 1,000 blocks broken | **81 ms** | 105 ms | **Tequila**, 23% lower |
 | Empty server, median tick | 0.3 ms | 0.2 to 0.3 ms | Tie |
 
-**Where Tequila wins:** TNT. It also set off all 1,200 TNT, while Hexa set off 1,180 and left the same number, 20, in both runs. We don't know why yet and are treating it as a possible bug.
+**Where Tequila wins:** TNT. It also set off all 1,200 TNT, while Hexa set off 1,180 in both runs.
+
+**Where the other 20 TNT went:** other blasts threw them out of the small area VoxelBench keeps loaded, and they froze there before their fuses ran out. Tequila keeps chunks loaded around cannon TNT by default. Hexa has the same kind of option, `cannons.load-chunks`, but it's off by default because it changes vanilla behavior. We checked on our Dallas test server, three runs each: with it on, all 1,200 exploded every time; with it off, 20 to 28 were left. It cost about 0.2 ms of CPU per tick.
 
 **Why redstone is so far apart:** mostly one setting. Hexa ships with Paper's Alternate Current redstone turned on and Tequila ships with `VANILLA`. Switching it on in Tequila closed about 90% of the gap: 48.2 ms down to 17.9, against Hexa's 14.8. If you run Tequila, or any Paper fork, set `redstone-implementation: ALTERNATE_CURRENT` in `config/paper-world-defaults.yml`.
 
