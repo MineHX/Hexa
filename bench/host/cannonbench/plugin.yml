@@ -1,0 +1,12 @@
+name: CannonBench
+version: 1.0
+main: CannonBench
+api-version: '1.21'
+description: Fires real dispenser cannons at a wall and measures main-thread CPU
+commands:
+  cannonbench:
+    description: "cannonbench [runs] [cannons] [salvos]"
+    permission: cannonbench.use
+permissions:
+  cannonbench.use:
+    default: op
