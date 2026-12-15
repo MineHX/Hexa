@@ -44,7 +44,7 @@ Every paid jar we could find for Minecraft 1.21.x to 26.x, Folia forks included,
 | Spread heavy work | ✅ | ❔ | ❔ | ✅ | ❔ | ❔ | ❔ | ≈ |
 | Combat | ✅ | ✅ | ❔ | ❔ | ❔ | ❔ | ✅ | ✅ |
 | TNT / explosions | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ |
-| Redstone | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ |
+| Redstone | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ |
 | Falling blocks | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ✅ |
 | Hoppers & block entities | ✅ | ❔ | ❔ | ✅ | ❔ | ❔ | ❔ | ≈ |
 | Toggle every change | ✅ | ❔ | ❔ | ✅ | ❔ | ✅ | ❔ | ✅ |
@@ -76,7 +76,7 @@ Click a jar to see exactly what each cell above stands for, in their words.
 - **Plugin compatibility:** Full Paper / Purpur API
 - **Combat:** Hit and damage packets skip batching and go out at once; cheaper swing checks
 - **TNT / explosions:** Half done. TNT merging came from an upstream patch and we've tweaked it, and a chunk with 512+ block changes in one tick gets one resend instead of hundreds of block packets. Explosions also use a faster block cache (about 4% lower tick time in our test). Nowhere near a fully optimized cannon setup yet
-- **Redstone:** Paper's Alternate Current is on by default (every Paper fork has the option). We also made its wire lookups cheaper, which showed no measurable gain in our one test
+- **Redstone:** Optimized out of the box: 69% less CPU than TequilaSpigot in a 1,600-piston test, [default configs on both](#hexa-vs-tequilaspigot). Paper's Alternate Current is on by default (every Paper fork has the option), and block updates that would do nothing are skipped. We also made wire lookups cheaper, which showed no measurable gain on its own
 - **Falling blocks:** Skips block checks in empty air (no measurable gain in our test yet). Optional `cannons.load-chunks` keeps chunks loaded around TNT and falling blocks, off by default
 - **Hoppers & block entities:** Furnaces, smokers, blast furnaces, brewing stands and campfires skip their ticks while not in use; compact ticker lists
 - **Fixes and extras:** Lag Shield (lowers view and simulation distance during a lag spike, then restores it); SOTW grace period with a bossbar; hub mode; virtual block and entity API; mob AI modes; global spawner values; footstep, leaf decay and advancement toggles; startup config optimizer

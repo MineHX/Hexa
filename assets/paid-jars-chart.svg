@@ -107,7 +107,7 @@
 <circle cx="1110.0" cy="503.0" r="10" fill="#9BE22D"/><path d="M1105.5 503.5 l3 3 l6 -6.5" fill="none" stroke="#0b0f14" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
 <line x1="28" y1="522" x2="1166" y2="522" stroke="#1c232c" stroke-opacity="0.6"/>
 <text x="28" y="545.5" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" font-size="13.5" fill="#e6edf3">Redstone</text>
-<circle cx="326.0" cy="541.0" r="9" fill="none" stroke="#F5B83D" stroke-width="2"/><path d="M326.0 532.0 A9 9 0 0 1 326.0 550.0 Z" fill="#F5B83D"/>
+<circle cx="326.0" cy="541.0" r="10" fill="#9BE22D"/><path d="M321.5 541.5 l3 3 l6 -6.5" fill="none" stroke="#0b0f14" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="438.0" y="545.5" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" font-size="13" fill="#3a414b">?</text>
 <text x="550.0" y="545.5" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" font-size="13" fill="#3a414b">?</text>
 <text x="662.0" y="545.5" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" font-size="13" fill="#3a414b">?</text>
