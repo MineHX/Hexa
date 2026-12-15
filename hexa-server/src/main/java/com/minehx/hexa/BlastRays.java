@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -38,6 +39,8 @@ public final class BlastRays {
     private static final byte UNKNOWN = 0, EMPTY = 1, FULL = 2;
     /** {@link #collision}: the block has another shape than nothing or a full block. */
     public static final byte OTHER = 3;
+    /** {@link #collision}: water or lava, which only stops a blast for living things that can stand on it. */
+    public static final byte LIQUID = 4;
     private static final ThreadLocal<BlastRays> INSTANCE = ThreadLocal.withInitial(BlastRays::new);
 
     private final LevelChunk[] chunks = new LevelChunk[16];
@@ -236,7 +239,7 @@ public final class BlastRays {
         if (known != UNKNOWN) return known;
         final CollisionBlockState state = (CollisionBlockState) this.states[index];
         final VoxelShape shape = state.moonrise$getConstantContextCollisionShape();
-        return this.collisions[index] = state.moonrise$emptyContextCollisionShape() || shape != null && shape.isEmpty() ? EMPTY : shape == Shapes.block() ? FULL : OTHER;
+        return this.collisions[index] = state.moonrise$emptyContextCollisionShape() || shape != null && shape.isEmpty() ? EMPTY : shape == Shapes.block() ? FULL : this.states[index].getBlock().getClass() == LiquidBlock.class ? LIQUID : OTHER;
     }
 
     public static boolean isFull(final byte collision) {
@@ -312,37 +315,7 @@ public final class BlastRays {
     }
 
     /** Walks every ray and adds the blocks they destroy to {@code output}. */
-    public static long blasts, repeats, same, blocks, bad, clips, hits, badClips, lastLog;
-    public static void report() {
-        if (blasts - lastLog < 20000) return;
-        lastLog = blasts;
-        log("blasts=" + blasts + " repeats=" + repeats + " same=" + same + " blocks=" + blocks + " MISMATCHES=" + bad + " clips=" + clips + " hits=" + hits + " BADCLIPS=" + badClips);
-    }
-    public static void log(final String s) { org.bukkit.Bukkit.getLogger().info("[raycheck] " + s); }
     public void trace(final double[] directions, final Vec3 center, final float radius, final RandomSource random, final List<BlockPos> output) {
-        final long seed = random.nextLong();
-        this.trace0(directions, center, radius, RandomSource.create(seed), output);
-        final RandomSource r = RandomSource.create(seed);
-        final java.util.ArrayList<BlockPos> want = new java.util.ArrayList<>();
-        final java.util.HashSet<BlockPos> seen = new java.util.HashSet<>();
-        for (int ray = 0; ray < directions.length; ray += 3) {
-            float power = radius * (0.7F + r.nextFloat() * 0.6F);
-            double x = center.x, y = center.y, z = center.z;
-            do {
-                final BlockPos pos = BlockPos.containing(x, y, z);
-                if (!this.level.isInWorldBounds(pos)) break;
-                final BlockState s = this.level.getBlockState(pos);
-                if (!s.isAir() || !s.getFluidState().isEmpty()) power -= (Math.max(s.getBlock().getExplosionResistance(), s.getFluidState().getExplosionResistance()) + 0.3F) * 0.3F;
-                if (power > 0.0F && !s.isAir() && s.isDestroyable() && seen.add(pos)) want.add(pos);
-                power -= 0.22500001F;
-                x += directions[ray]; y += directions[ray + 1]; z += directions[ray + 2];
-            } while (power > 0.0F);
-        }
-        ++blasts; if (this.again) ++repeats; blocks += want.size();
-        if (want.equals(output)) ++same; else if (bad++ < 20) log("MISMATCH again=" + this.again + " at " + center + " want " + want.size() + " got " + output.size() + " topY " + this.topY);
-        report();
-    }
-    private void trace0(final double[] directions, final Vec3 center, final float radius, final RandomSource random, final List<BlockPos> output) {
         final int minX = this.minX, minY = this.minY, minZ = this.minZ, width = this.width, stamp = this.stamp;
         final int[] stamps = this.stamps;
         final float[] resistances = this.resistances;
